@@ -147,7 +147,9 @@ const tick=()=>new Promise(r=>setTimeout(r,0));
 /* ---------- 風格預設 ---------- */
 const DEFAULT={sharpen:0,ev:0,contrast:0,sat:0,fade:0,warmth:0,shHue:200,shAmt:0,hiHue:40,hiAmt:0,vig:0,grain:0};
 const MINE={sharpen:-0.2,strength:0.8,ev:-0.2,contrast:0,sat:0,fade:0.02,warmth:0.1,vig:0.3,grain:0.1};
+const LEICA={sharpen:-0.2,strength:0.85,ev:-0.1,contrast:0.22,sat:-0.06,fade:0,warmth:0.04,shHue:195,shAmt:0.03,hiHue:40,hiAmt:0.04,vig:0.35,grain:0.12};
 const PRESETS=[
+ {id:'leica',name:'萊卡風格',desc:'深黑階・高對比・微褪色',full:true,p:LEICA},
  {id:'mine',name:'我的預設',desc:'柔化・暗角・微暖',full:true,p:MINE},
  {id:'none',name:'原始',desc:'不調整',full:true,p:{}},
  {id:'portrait',name:'暗調人像',desc:'深色背景・柔和膚色',p:{ev:-0.2,contrast:0.18,sat:-0.05,fade:0.02,warmth:0.10,shHue:200,shAmt:0.05,hiHue:25,hiAmt:0.06,vig:0.30,grain:0.10}},
@@ -162,8 +164,8 @@ const SL=[
  ['vig','暗角',0,0.6,0.01],['grain','顆粒',0,1,0.01]
 ];
 const ADV=[['shHue','暗部色相',0,360,1],['shAmt','暗部著色',0,0.3,0.005],['hiHue','亮部色相',0,360,1],['hiAmt','亮部著色',0,0.3,0.005]];
-let P={...DEFAULT,strength:1,refStrength:0,...MINE};
-let activePreset='mine';
+let P={...DEFAULT,strength:1,refStrength:0,...LEICA};
+let activePreset='leica';
 
 function mkSliders(box,defs){
   for(const [k,label,min,max,step,kind] of defs){
@@ -192,7 +194,7 @@ for(const ps of PRESETS){
   chips.appendChild(b);
 }
 $('#refStrength').oninput=e=>{P.refStrength=parseFloat(e.target.value);syncUI();schedule()};
-$('#reset').onclick=()=>{P={...DEFAULT,strength:1,refStrength:refs.length?0.8:0,...MINE};activePreset='mine';syncUI();schedule()};
+$('#reset').onclick=()=>{P={...DEFAULT,strength:1,refStrength:refs.length?0.8:0,...LEICA};activePreset='leica';syncUI();schedule()};
 
 /* ---------- 影像處理核心 ---------- */
 const LIN=new Float32Array(256);
