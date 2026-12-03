@@ -1,5 +1,5 @@
 // 改了任何檔案後，把版本號加 1（例如 v2），已安裝的使用者才會拿到新版
-const CACHE = 'imposition-v2';
+const CACHE = 'imposition-v3';
 
 const ASSETS = [
   './',
