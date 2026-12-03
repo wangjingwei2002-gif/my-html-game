@@ -294,8 +294,9 @@ function solve(W, H, items, budgetMs = 90, mode = 'block') {
   const list = [...cand].filter(s => s >= lo).sort((a, b) => a - b);
   const cache = new Map();
   const feas = S => {
-    if (cache.has(S)) return cache.get(S);
     const mods = items.map(it => Math.ceil(it.q / S - 1e-9));
+    const key = mods.join(',');
+    if (cache.has(key)) return cache.get(key);
     let res = null;
     const used = items.reduce((s, it, i) => s + mods[i] * it.w * it.h, 0);
     const count = mods.reduce((s, m) => s + m, 0);
@@ -303,9 +304,9 @@ function solve(W, H, items, budgetMs = 90, mode = 'block') {
       const pieces = [];
       items.forEach((it, i) => { for (let k = 0; k < mods[i]; k++) pieces.push({ w: it.w, h: it.h, item: i }); });
       const pl = mode === 'block' ? blockPack(W, H, items, mods, true) : tryPack(W, H, pieces, budgetMs);
-      if (pl) res = { S, mods, placements: pl, util: used / A };
+      if (pl) res = { S: Math.max(...items.map((it, i) => Math.ceil(it.q / mods[i] - 1e-9))), mods, placements: pl, util: used / A };
     }
-    cache.set(S, res);
+    cache.set(key, res);
     return res;
   };
   if (!list.length) list.push(Math.max(...items.map(i => i.q)));
@@ -316,7 +317,9 @@ function solve(W, H, items, budgetMs = 90, mode = 'block') {
   let l = 0, r = list.length - 1;
   while (l < r) { const m = (l + r) >> 1; if (feas(list[m])) r = m; else l = m + 1; }
   let idx = l;
-  for (let k = 1; k <= 4 && idx - k >= 0; k++) if (feas(list[idx - k])) { idx = idx - k; }
+  // 模數不是越多越好排（例如 10、11 模排不成整塊，12 模卻可以），所以從最少張數往上逐一檢查
+  const t0 = Date.now();
+  for (let k = 0; k < idx && Date.now() - t0 < 2000; k++) if (feas(list[k])) { idx = k; break; }
   const fin = feas(list[idx]);
   if (mode === 'block') {
     const pl = blockPack(W, H, items, fin.mods, false);
