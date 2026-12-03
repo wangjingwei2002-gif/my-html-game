@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>家用物品管家</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2f7d6d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="物品管家">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--fg:#1f2a27;--mut:#6b7772;--pri:#2f7d6d;--pri2:#e3f1ee;--line:#e2e6e3;--red:#c0392b;--redbg:#fbe9e7;--yel:#8a5a00;--yelbg:#fff3d6}
+@media(prefers-color-scheme:dark){:root{--bg:#141a18;--card:#1e2623;--fg:#e8eeeb;--mut:#93a09a;--pri:#4fb39f;--pri2:#223631;--line:#2d3833;--red:#ff9a8d;--redbg:#3b2220;--yel:#f0c466;--yelbg:#3a2f14}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+header h1{font-size:18px;margin:0}
+#syncChip{font-size:12px;background:rgba(255,255,255,.2);padding:3px 10px;border-radius:99px;white-space:nowrap}
+main{max-width:760px;margin:0 auto;padding:12px}
+.sec{display:none}.sec.on{display:block}
+input,select,textarea,button{font:inherit;color:inherit}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+textarea{min-height:64px;resize:vertical}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 3px}
+button{cursor:pointer}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:9px 16px}
+.btn.sec2{background:var(--pri2);color:var(--pri)}
+.btn.danger{background:var(--redbg);color:var(--red)}
+.bar{display:flex;gap:8px;margin-bottom:8px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:4px 12px;white-space:nowrap;font-size:14px}
+.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.sum{font-size:13px;color:var(--mut);margin:4px 2px 8px}
+.card{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;cursor:pointer}
+.th{width:54px;height:54px;border-radius:10px;object-fit:cover;flex:none}
+.ph{background:var(--pri2);display:flex;align-items:center;justify-content:center;font-size:26px}
+.bd{flex:1;min-width:0}
+.nm{font-weight:600;overflow-wrap:anywhere}
+.meta{font-size:13px;color:var(--mut);overflow-wrap:anywhere}
+.qt{display:flex;align-items:center;gap:6px;flex:none}
+.qt button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:18px;line-height:1}
+.qt b{min-width:26px;text-align:center}
+.b{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;margin-left:4px;font-weight:500}
+.b.red{background:var(--redbg);color:var(--red)}
+.b.yel{background:var(--yelbg);color:var(--yel)}
+.hint{background:var(--yelbg);color:var(--yel);border-radius:10px;padding:8px 10px;font-size:14px;margin-top:6px}
+.empty{text-align:center;color:var(--mut);padding:40px 10px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.panel h3{margin:0 0 6px;font-size:16px}
+.bar2{height:10px;background:var(--pri);border-radius:6px;min-width:2px}
+.stat{display:grid;grid-template-columns:70px 1fr 90px;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.stat span:last-child{text-align:right}
+#tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+#tabs button{flex:1;border:0;background:none;padding:8px 2px 6px;font-size:12px;color:var(--mut)}
+#tabs button .ic{display:block;font-size:20px;line-height:1.2}
+#tabs button.on{color:var(--pri);font-weight:600}
+#tabs .n{background:var(--red);color:#fff;border-radius:99px;font-size:11px;padding:0 6px;margin-left:2px}
+#fab{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;border:0;background:var(--pri);color:#fff;font-size:30px;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:7}
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw);max-height:92vh;background:var(--bg);color:var(--fg)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+#frm{padding:14px 16px 16px}
+#frm h2{margin:0 0 4px;font-size:18px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+#pv{max-width:120px;max-height:120px;border-radius:10px;margin-top:6px;display:none}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;padding:8px 16px;border-radius:99px;font-size:14px;z-index:20;display:none;max-width:90vw}
+.shop{display:flex;align-items:center;gap:10px}
+.small{font-size:13px;color:var(--mut)}
+.lnk{color:var(--pri);text-decoration:none}
+.bar .btn{flex:none;padding:9px 12px;white-space:nowrap}
+#reader video{width:100%!important}
+pre{white-space:pre-wrap;font-size:13px}
+</style>
+</head>
+<body>
+<header><h1>🏠 家用物品管家</h1><span id="syncChip">💾 僅本機</span></header>
+<main>
+  <section id="v-list" class="sec on">
+    <div class="bar"><input id="q" type="search" placeholder="🔍 買東西前先查：名稱、位置、店家"><button class="btn" id="scanTop" title="掃條碼查家裡有沒有">📷 掃條碼</button></div>
+    <div class="chips" id="chips"></div>
+    <div class="row2">
+      <select id="statusF"></select>
+      <select id="sortF">
+        <option value="date">排序：最近購買</option>
+        <option value="expiry">排序：即將到期</option>
+        <option value="name">排序：名稱</option>
+        <option value="loc">排序：存放位置</option>
+      </select>
+    </div>
+    <div class="sum" id="sum"></div>
+    <div id="list"></div>
+  </section>
+  <section id="v-alert" class="sec"></section>
+  <section id="v-shop" class="sec"></section>
+  <section id="v-stat" class="sec"></section>
+  <section id="v-set" class="sec"></section>
+</main>
+<button id="fab" title="新增物品">＋</button>
+<nav id="tabs">
+  <button data-tab="list" class="on"><span class="ic">📋</span>物品</button>
+  <button data-tab="alert"><span class="ic">⏰</span>提醒<span class="n" id="nAlert" hidden></span></button>
+  <button data-tab="shop"><span class="ic">🛒</span>補貨<span class="n" id="nShop" hidden></span></button>
+  <button data-tab="stat"><span class="ic">📊</span>統計</button>
+  <button data-tab="set"><span class="ic">⚙️</span>設定</button>
+</nav>
+
+<dialog id="dlg">
+<form id="frm" method="dialog" autocomplete="off">
+  <h2 id="ftitle">新增物品</h2>
+  <label>名稱 *</label>
+  <input id="f-name" required placeholder="例如：三號電池、洗衣精">
+  <div id="dupHint" class="hint" hidden></div>
+  <label>條碼（選填，可掃描）</label>
+  <div style="display:grid;grid-template-columns:1fr auto;gap:8px">
+    <input id="f-barcode" inputmode="numeric" placeholder="掃描或輸入條碼數字">
+    <button type="button" class="btn sec2" id="scanForm">📷 掃描</button>
+  </div>
+  <div class="small" id="bcHint"></div>
+  <div class="row2">
+    <div><label>分類</label><select id="f-cat"></select></div>
+    <div><label>子類（自填）</label><input id="f-sub" placeholder="例如：調味料、外套"></div>
+  </div>
+  <div class="row2">
+    <div><label>購買日期</label><input id="f-date" type="date"></div>
+    <div><label>購買店家</label><input id="f-store" list="dl-store"></div>
+  </div>
+  <div class="row3">
+    <div><label>總金額</label><input id="f-price" type="number" min="0" step="any" inputmode="decimal"></div>
+    <div><label>數量</label><input id="f-qty" type="number" min="0" step="any" value="1" inputmode="decimal"></div>
+    <div><label>單價</label><input id="f-uprice" type="number" min="0" step="any" inputmode="decimal"></div>
+  </div>
+  <div class="small">總金額與單價填一個就好，會依數量自動換算另一個</div>
+  <label>單位</label>
+  <input id="f-unit" list="dl-unit" placeholder="個、包、瓶、支、台、套…">
+  <label>📍 存放位置</label>
+  <div style="display:grid;grid-template-columns:120px 1fr;gap:8px">
+    <select id="f-place"><option value="家">🏠 家</option><option value="公司">🏢 公司</option><option value="">未指定</option></select>
+    <input id="f-loc" list="dl-loc" placeholder="例如：廚房 › 上櫃第二層">
+  </div>
+  <div class="row2">
+    <div><label>有效期限／保固期限</label><input id="f-exp" type="date"></div>
+    <div><label>低於幾個提醒補貨（可空白）</label><input id="f-min" type="number" min="0" step="any" inputmode="decimal"></div>
+  </div>
+  <div class="row2">
+    <div><label>狀態</label><select id="f-status"></select></div>
+    <div><label>照片</label><input id="f-photo" type="file" accept="image/*"></div>
+  </div>
+  <img id="pv" alt=""> <button type="button" class="btn danger" id="rmPhoto" hidden style="margin-top:6px">移除照片</button>
+  <label>🔗 商品網址連結（選填）</label>
+  <input id="f-link" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="貼上購買或商品頁面的網址">
+  <label>備註</label>
+  <textarea id="f-note"></textarea>
+  <div class="acts">
+    <button type="button" class="btn danger" id="btnDel" hidden>刪除</button>
+    <button type="button" class="btn sec2" id="btnCancel">取消</button>
+    <button type="submit" class="btn" id="btnSave">儲存</button>
+  </div>
+</form>
+</dialog>
+<dialog id="scanDlg">
+  <div style="padding:14px 16px 16px">
+    <h2 style="margin:0 0 8px;font-size:18px">📷 掃描條碼</h2>
+    <div id="reader" style="width:100%;min-height:60px;border-radius:12px;overflow:hidden;background:#000"></div>
+    <div class="small" id="scanMsg" style="margin:8px 0">正在啟動相機…</div>
+    <label>或直接輸入條碼數字（也可以用 USB 條碼槍）</label>
+    <div style="display:grid;grid-template-columns:1fr auto;gap:8px">
+      <input id="scanManual" inputmode="numeric" placeholder="例如 4710088410010">
+      <button type="button" class="btn" id="scanOk">確定</button>
+    </div>
+    <div class="acts"><button type="button" class="btn sec2" id="scanClose">關閉</button></div>
+  </div>
+</dialog>
+<dialog id="resDlg"><div id="resBody" style="padding:14px 16px 16px"></div></dialog>
+<datalist id="dl-loc"></datalist>
+<datalist id="dl-store"></datalist>
+<datalist id="dl-unit"><option value="個"><option value="包"><option value="瓶"><option value="盒"><option value="袋"><option value="件"><option value="罐"><option value="組"><option value="條"><option value="支"><option value="台"><option value="套"><option value="公斤"><option value="公升"></datalist>
+<div id="toast"></div>
+<input id="impFile" type="file" accept=".csv,.json" hidden>
+
+<script>
+'use strict';
+const CATS={'食':'🍚','衣':'👕','住':'🏠','行':'🚗','其他':'📦'};
+const STATUS=['使用中','用完','損壞','送人/丟棄'];
+const LS_ITEMS='inv_items_v1', LS_CFG='inv_fbcfg_v1', LS_WARN='inv_warn_v1';
+const state={items:[],tab:'list',cat:'全部',q:'',statusF:'使用中',sort:'date',user:null,photo:'',fbReady:false,syncMsg:''};
+const fb={db:null,auth:null,unsub:null};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date().toLocaleDateString('sv');
+const fmt=n=>Number(n).toLocaleString('zh-TW',{maximumFractionDigits:2});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const warnDays=()=>{const v=parseInt(localStorage.getItem(LS_WARN),10);return isNaN(v)?30:v;};
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2600);}
+function daysLeft(d){if(!d)return null;const a=new Date(d+'T00:00:00'),b=new Date(today()+'T00:00:00');return Math.round((a-b)/864e5);}
+const isNum=v=>v!==''&&v!=null&&!isNaN(Number(v));
+const round2=n=>Math.round(n*100)/100;
+const fullLoc=it=>[it.place,it.loc].filter(Boolean).join(' › ');
+const safeLink=u=>/^https?:\/\/\S+$/i.test(u||'')?u:'';
+
+/* ---------- 本機資料 ---------- */
+function loadLocal(){try{return JSON.parse(localStorage.getItem(LS_ITEMS)||'[]');}catch(e){return[];}}
+function saveLocal(){try{localStorage.setItem(LS_ITEMS,JSON.stringify(state.items));}catch(e){toast('本機空間不足，請移除部分照片或改用雲端');}}
+
+/* ---------- 資料存取（本機或雲端） ---------- */
+function col(){return fb.db.collection('users').doc(state.user.uid).collection('items');}
+function upsert(it){
+  it.updated=Date.now();
+  if(state.user){col().doc(it.id).set(it).catch(e=>toast('儲存失敗：'+e.message));}
+  else{const i=state.items.findIndex(x=>x.id===it.id);if(i>=0)state.items[i]=it;else state.items.push(it);saveLocal();render();}
+}
+function removeItem(id){
+  if(state.user){col().doc(id).delete().catch(e=>toast('刪除失敗：'+e.message));}
+  else{state.items=state.items.filter(x=>x.id!==id);saveLocal();render();}
+}
+function byId(id){return state.items.find(x=>x.id===id);}
+
+/* ---------- 篩選與排序 ---------- */
+function visible(){
+  const q=state.q.trim().toLowerCase();
+  let a=state.items.filter(it=>{
+    if(state.cat!=='全部'&&it.cat!==state.cat)return false;
+    if(state.statusF!=='全部'&&it.status!==state.statusF)return false;
+    if(q){const s=[it.name,it.sub,it.store,it.place,it.loc,it.note,it.cat,it.barcode].join(' ').toLowerCase();if(!s.includes(q))return false;}
+    return true;
+  });
+  const s=state.sort;
+  a.sort((x,y)=>{
+    if(s==='name')return String(x.name).localeCompare(String(y.name),'zh-Hant');
+    if(s==='loc')return String(fullLoc(x)||'~').localeCompare(String(fullLoc(y)||'~'),'zh-Hant');
+    if(s==='expiry'){const dx=x.expiry||'9999',dy=y.expiry||'9999';return dx<dy?-1:dx>dy?1:0;}
+    return String(y.date||'').localeCompare(String(x.date||''))||(y.updated||0)-(x.updated||0);
+  });
+  return a;
+}
+function badge(it){
+  if(it.status!=='使用中')return'';
+  const d=daysLeft(it.expiry);if(d==null)return'';
+  if(d<0)return`<span class="b red">已過期 ${-d} 天</span>`;
+  if(d===0)return`<span class="b red">今天到期</span>`;
+  if(d<=warnDays())return`<span class="b yel">${d} 天後到期</span>`;
+  return'';
+}
+function shopItems(){return state.items.filter(it=>isNum(it.min)&&Number(it.qty)<=Number(it.min)&&(it.status==='使用中'||it.status==='用完'));}
+function alertItems(){
+  const w=warnDays();
+  return state.items.filter(it=>it.status==='使用中'&&it.expiry&&daysLeft(it.expiry)<=w).sort((a,b)=>a.expiry<b.expiry?-1:1);
+}
+
+/* ---------- 畫面 ---------- */
+function card(it){
+  const th=it.photo?`<img class="th" src="${it.photo}" alt="">`:`<div class="th ph">${CATS[it.cat]||'📦'}</div>`;
+  const pr=isNum(it.price)?'$'+fmt(it.price)+(isNum(it.uprice)&&Number(it.qty)!==1?`（單價 $${fmt(it.uprice)}）`:''):'';
+  const l2=[it.date||'',pr,it.store?esc(it.store):'',safeLink(it.link)?`<a class="lnk" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">🔗 商品連結</a>`:''].filter(Boolean).join(' · ');
+  return`<div class="card" data-id="${it.id}">${th}<div class="bd">
+    <div class="nm">${esc(it.name)}${badge(it)}${it.status!=='使用中'?`<span class="b yel">${esc(it.status)}</span>`:''}</div>
+    <div class="meta">${esc(it.cat)}${it.sub?' › '+esc(it.sub):''}${fullLoc(it)?' · 📍'+esc(fullLoc(it)):' · 📍未填'}</div>
+    ${l2?`<div class="meta">${l2}</div>`:''}</div>
+    <div class="qt"><button data-act="dec" data-id="${it.id}">−</button><b>${esc(it.qty)}<span class="small">${esc(it.unit||'')}</span></b><button data-act="inc" data-id="${it.id}">＋</button></div></div>`;
+}
+function renderList(){
+  const a=visible();
+  $('#list').innerHTML=a.length?a.map(card).join(''):`<div class="empty">${state.items.length?'沒有符合的物品':'還沒有任何物品<br>按右下角 ＋ 新增第一筆'}</div>`;
+  const total=a.reduce((s,it)=>s+(isNum(it.price)?Number(it.price):0),0);
+  $('#sum').textContent=`共 ${a.length} 項　購入總額 $${fmt(total)}`;
+}
+function renderChips(){
+  $('#chips').innerHTML=['全部',...Object.keys(CATS)].map(c=>`<button class="chip ${state.cat===c?'on':''}" data-cat="${c}">${CATS[c]||''} ${c}</button>`).join('');
+}
+function fillLocList(){
+  const p=$('#f-place').value;
+  const locs=[...new Set(state.items.filter(i=>(i.place||'')===p).map(i=>i.loc).filter(Boolean))].sort();
+  $('#dl-loc').innerHTML=locs.map(v=>`<option value="${esc(v)}">`).join('');
+}
+function renderLists(){
+  const stores=[...new Set(state.items.map(i=>i.store).filter(Boolean))].sort();
+  fillLocList();
+  $('#dl-store').innerHTML=stores.map(v=>`<option value="${esc(v)}">`).join('');
+}
+function renderAlert(){
+  const a=alertItems();
+  const exp=a.filter(i=>daysLeft(i.expiry)<0),soon=a.filter(i=>daysLeft(i.expiry)>=0);
+  const blk=(t,l)=>l.length?`<div class="panel"><h3>${t}（${l.length}）</h3>${l.map(card).join('')}</div>`:'';
+  $('#v-alert').innerHTML=a.length?blk('🔴 已過期',exp)+blk(`🟡 ${warnDays()} 天內到期`,soon):'<div class="empty">目前沒有快到期或已過期的東西 🎉<br><span class="small">（提醒天數可在「設定」調整）</span></div>';
+}
+function renderShop(){
+  const a=shopItems();
+  if(!a.length){$('#v-shop').innerHTML='<div class="empty">目前不需要補貨 👍<br><span class="small">在物品裡填「低於幾個提醒補貨」，數量不足時就會出現在這裡</span></div>';return;}
+  $('#v-shop').innerHTML=`<div class="panel"><h3>🛒 該補貨的東西（${a.length}）</h3>`+a.map(it=>`<div class="shop card" style="cursor:default">
+    <div class="bd"><div class="nm">${esc(it.name)}</div><div class="meta">剩 ${esc(it.qty)}${esc(it.unit||'')}（低於 ${esc(it.min)} 提醒）${it.store?' · 常買：'+esc(it.store):''}</div></div>
+    <button class="btn sec2" data-act="restock" data-id="${it.id}">已補貨</button></div>`).join('')+
+    `<div class="acts"><button class="btn" id="copyShop">複製成清單文字</button></div></div>`;
+}
+function renderStat(){
+  const m=renderStat.m||today().slice(0,7);
+  const withPrice=state.items.filter(i=>isNum(i.price)&&i.date);
+  const inMonth=withPrice.filter(i=>i.date.slice(0,7)===m);
+  const total=inMonth.reduce((s,i)=>s+Number(i.price),0);
+  const byCat={};inMonth.forEach(i=>byCat[i.cat]=(byCat[i.cat]||0)+Number(i.price));
+  const max=Math.max(1,...Object.values(byCat));
+  const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  const top=[...inMonth].sort((a,b)=>b.price-a.price).slice(0,5);
+  const months=[];const d=new Date();d.setDate(1);
+  for(let k=5;k>=0;k--){const x=new Date(d.getFullYear(),d.getMonth()-k,1);months.push(x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'));}
+  const mt=months.map(mm=>[mm,withPrice.filter(i=>i.date.slice(0,7)===mm).reduce((s,i)=>s+Number(i.price),0)]);
+  const mmax=Math.max(1,...mt.map(x=>x[1]));
+  $('#v-stat').innerHTML=`<div class="panel"><h3>月份</h3><input type="month" id="statM" value="${m}"><div style="font-size:22px;font-weight:700;margin-top:8px">$${fmt(total)}</div><div class="small">${inMonth.length} 筆購買紀錄</div></div>
+  <div class="panel"><h3>各分類花費</h3>${cats.length?cats.map(([c,v])=>`<div class="stat"><span>${CATS[c]||''} ${esc(c)}</span><div><div class="bar2" style="width:${v/max*100}%"></div></div><span>$${fmt(v)}</span></div>`).join(''):'<div class="small">這個月沒有金額紀錄</div>'}</div>
+  <div class="panel"><h3>本月最貴 5 項</h3>${top.length?top.map(i=>`<div class="stat" style="grid-template-columns:1fr 90px"><span>${esc(i.name)}</span><span>$${fmt(i.price)}</span></div>`).join(''):'<div class="small">—</div>'}</div>
+  <div class="panel"><h3>近 6 個月</h3>${mt.map(([mm,v])=>`<div class="stat"><span>${mm.slice(2)}</span><div><div class="bar2" style="width:${v/mmax*100}%"></div></div><span>$${fmt(v)}</span></div>`).join('')}</div>`;
+}
+function renderSettings(){
+  const cfg=getCfg();
+  let sync='';
+  if(!cfg){
+    sync=`<div class="small">貼上 Firebase 的設定（步驟請看「設定教學」），電腦與手機就能共用同一份資料。</div>
+    <label>Firebase 設定（整段貼上）</label><textarea id="cfgText" placeholder='const firebaseConfig = {\n  apiKey: "...",\n  authDomain: "...",\n  projectId: "...",\n  ...\n};'></textarea>
+    <div class="acts"><button class="btn" id="saveCfg">儲存設定</button></div>`;
+  }else if(!state.fbReady){
+    sync=`<div class="small">${esc(state.syncMsg||'雲端載入中…')}</div><div class="acts"><button class="btn danger" id="clearCfg">清除 Firebase 設定</button></div>`;
+  }else if(state.user){
+    sync=`<div>☁️ 已登入：<b>${esc(state.user.email)}</b></div><div class="small">資料即時同步，離線時也能用，連線後自動補同步。</div>
+    <div class="acts"><button class="btn sec2" id="upLocal">把這台的本機資料上傳到雲端</button><button class="btn danger" id="logout">登出</button></div>`;
+  }else{
+    sync=`<div class="small">登入後，所有裝置用同一組帳號就能看到相同資料。第一次請按「註冊」。</div>
+    <label>Email</label><input id="em" type="email" autocomplete="email">
+    <label>密碼（至少 6 碼）</label><input id="pw" type="password" autocomplete="current-password">
+    <div class="acts"><button class="btn sec2" id="signup">註冊</button><button class="btn" id="login">登入</button></div>
+    <div class="acts"><button class="btn danger" id="clearCfg">清除 Firebase 設定</button></div>`;
+  }
+  $('#v-set').innerHTML=`<div class="panel"><h3>☁️ 雲端同步</h3>${sync}</div>
+  <div class="panel"><h3>提醒</h3><label>幾天內到期要提醒</label><input id="warn" type="number" min="0" value="${warnDays()}"></div>
+  <div class="panel"><h3>資料備份</h3><div class="acts" style="justify-content:flex-start">
+    <button class="btn sec2" id="expCsv">匯出 CSV（Excel 可開）</button><button class="btn sec2" id="expJson">匯出完整備份 JSON</button><button class="btn sec2" id="impBtn">匯入 CSV／JSON</button></div>
+    <div class="small" style="margin-top:8px">CSV 欄位：名稱、分類、子類、購買日期、金額、數量、單價、單位、店家、地點（家／公司）、存放位置、到期日、狀態、低庫存提醒、商品連結、備註。舊版匯出的 CSV 也能匯入。匯入會「新增」資料，不會覆蓋現有的。</div></div>
+  <div class="panel small">共 ${state.items.length} 筆物品（${state.user?'雲端':'本機'}）</div>`;
+}
+function renderChip(){
+  $('#syncChip').textContent=state.user?'☁️ 已同步':(getCfg()?'☁️ 未登入':'💾 僅本機');
+}
+function render(){
+  renderChips();renderLists();renderList();renderAlert();renderShop();renderChip();
+  if(state.tab==='stat')renderStat();
+  const na=alertItems().length,ns=shopItems().length;
+  $('#nAlert').hidden=!na;$('#nAlert').textContent=na;$('#nShop').hidden=!ns;$('#nShop').textContent=ns;
+}
+function setTab(t){
+  state.tab=t;
+  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='v-'+t));
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  $('#fab').style.display=(t==='list'||t==='alert'||t==='shop')?'block':'none';
+  if(t==='stat')renderStat();
+  if(t==='set')renderSettings();
+  window.scrollTo(0,0);
+}
+
+/* ---------- 表單 ---------- */
+function openForm(id){
+  const it=id?byId(id):null;
+  $('#ftitle').textContent=it?'編輯物品':'新增物品';
+  $('#f-name').value=it?it.name:'';
+  $('#f-cat').value=it?it.cat:(state.cat!=='全部'?state.cat:'食');
+  $('#f-sub').value=it?it.sub||'':'';
+  $('#f-date').value=it?it.date||'':today();
+  $('#f-price').value=it&&isNum(it.price)?it.price:'';
+  $('#f-qty').value=it?it.qty:1;
+  $('#f-uprice').value=it?(isNum(it.uprice)?it.uprice:(isNum(it.price)&&Number(it.qty)>0?round2(Number(it.price)/Number(it.qty)):'')):'';
+  lastEdit='price';
+  $('#f-unit').value=it?it.unit||'':'';
+  $('#f-store').value=it?it.store||'':'';
+  $('#f-place').value=it?(it.place||''):'家';
+  $('#f-loc').value=it?it.loc||'':'';
+  $('#f-link').value=it?it.link||'':'';
+  $('#f-barcode').value=it?it.barcode||'':'';
+  $('#bcHint').textContent='';lastBc='';
+  fillLocList();
+  $('#f-exp').value=it?it.expiry||'':'';
+  $('#f-min').value=it&&isNum(it.min)?it.min:'';
+  $('#f-status').value=it?it.status:'使用中';
+  $('#f-note').value=it?it.note||'':'';
+  $('#f-photo').value='';
+  state.photo=it?it.photo||'':'';
+  showPhoto();
+  $('#dupHint').hidden=true;
+  $('#btnDel').hidden=!it;
+  $('#frm').dataset.id=it?it.id:'';
+  $('#dlg').showModal();
+}
+let lastEdit='price';
+function calcPrice(src){
+  const q=Number($('#f-qty').value),pr=$('#f-price'),up=$('#f-uprice');
+  if(src==='price'||src==='uprice')lastEdit=src;
+  if(!(q>0))return;
+  if(lastEdit==='uprice'&&up.value!=='')pr.value=round2(Number(up.value)*q);
+  else if(pr.value!=='')up.value=round2(Number(pr.value)/q);
+}
+function showPhoto(){const p=$('#pv');p.src=state.photo||'';p.style.display=state.photo?'block':'none';$('#rmPhoto').hidden=!state.photo;}
+function compress(file){
+  return new Promise((res,rej)=>{
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{const M=600,r=Math.min(1,M/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',.6));};
+    img.onerror=()=>rej(new Error('無法讀取圖片'));img.src=url;
+  });
+}
+function checkDup(){
+  if($('#frm').dataset.id)return;
+  const n=$('#f-name').value.trim().toLowerCase(),h=$('#dupHint');
+  if(n.length<1){h.hidden=true;return;}
+  const m=state.items.filter(i=>i.status==='使用中'&&(String(i.name).toLowerCase().includes(n)||n.includes(String(i.name).toLowerCase()))).slice(0,4);
+  if(!m.length){h.hidden=true;return;}
+  h.innerHTML='⚠️ 家裡可能已經有：<br>'+m.map(i=>`・${esc(i.name)}　剩 ${esc(i.qty)}${esc(i.unit||'')}　📍${esc(fullLoc(i)||'位置未填')}${i.expiry?'　到期 '+esc(i.expiry):''}`).join('<br>');
+  h.hidden=false;
+}
+function normLink(v){v=String(v||'').trim();if(!v)return'';if(!/^https?:\/\//i.test(v))v='https://'+v;return safeLink(v);}
+function saveForm(e){
+  e.preventDefault();
+  const name=$('#f-name').value.trim();if(!name)return;
+  const id=$('#frm').dataset.id;
+  const old=id?byId(id):null;
+  const qty=$('#f-qty').value;
+  const it={
+    id:id||uid(),name,cat:$('#f-cat').value,sub:$('#f-sub').value.trim(),
+    date:$('#f-date').value,price:$('#f-price').value===''?'':Number($('#f-price').value),
+    qty:qty===''?1:Number(qty),unit:$('#f-unit').value.trim(),store:$('#f-store').value.trim(),
+    place:$('#f-place').value,loc:$('#f-loc').value.trim(),expiry:$('#f-exp').value,status:$('#f-status').value,
+    uprice:$('#f-uprice').value===''?'':Number($('#f-uprice').value),link:normLink($('#f-link').value),barcode:normBarcode($('#f-barcode').value),
+    min:$('#f-min').value===''?'':Number($('#f-min').value),note:$('#f-note').value.trim(),
+    photo:state.photo||'',created:old?old.created||Date.now():Date.now()
+  };
+  upsert(it);$('#dlg').close();toast('已儲存');
+}
+
+/* ---------- CSV / JSON ---------- */
+const CSVH=['名稱','分類','子類','購買日期','金額','數量','單價','單位','店家','地點','存放位置','到期日','狀態','低庫存提醒','條碼','商品連結','備註'];
+const CSVK=['name','cat','sub','date','price','qty','uprice','unit','store','place','loc','expiry','status','min','barcode','link','note'];
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+function toCSV(){
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  return '\uFEFF'+[CSVH.map(q).join(','),...state.items.map(it=>CSVK.map(k=>q(it[k])).join(','))].join('\r\n');
+}
+function parseCSV(t){
+  const rows=[];let r=[],c='',q=false;t=t.replace(/^\uFEFF/,'');
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++;}else q=false;}else c+=ch;}
+    else if(ch==='"')q=true;
+    else if(ch===','){r.push(c);c='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);c='';rows.push(r);r=[];}
+    else c+=ch;}
+  if(c!==''||r.length){r.push(c);rows.push(r);}
+  return rows.filter(r=>r.some(x=>x!==''));
+}
+function normDate(s){const m=String(s||'').match(/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:'';}
+function cleanItem(o){
+  const cat=Object.keys(CATS).includes(o.cat)?o.cat:'其他';
+  return{id:uid(),name:String(o.name||'').trim(),cat,sub:String(o.sub||'').trim(),date:normDate(o.date),
+    price:isNum(o.price)?Number(o.price):'',qty:isNum(o.qty)?Number(o.qty):1,unit:String(o.unit||'').trim(),
+    uprice:isNum(o.uprice)?Number(o.uprice):'',link:normLink(o.link),barcode:normBarcode(o.barcode),place:['家','公司'].includes(o.place)?o.place:'',
+    store:String(o.store||'').trim(),loc:String(o.loc||'').trim(),expiry:normDate(o.expiry),
+    status:STATUS.includes(o.status)?o.status:'使用中',min:isNum(o.min)?Number(o.min):'',
+    note:String(o.note||'').trim(),photo:typeof o.photo==='string'?o.photo:'',created:Date.now()};
+}
+async function importFile(f){
+  const text=await f.text();let list=[];
+  try{
+    if(/\.json$/i.test(f.name)){const j=JSON.parse(text);list=(Array.isArray(j)?j:j.items||[]).map(cleanItem);}
+    else{const rows=parseCSV(text);const h=rows.shift()||[];const idx=CSVK.map((k,i)=>h.indexOf(CSVH[i]));
+      list=rows.map(r=>{const o={};CSVK.forEach((k,i)=>o[k]=idx[i]>=0?r[idx[i]]:'');return cleanItem(o);});}
+  }catch(e){toast('匯入失敗：檔案格式不正確');return;}
+  list=list.filter(i=>i.name);
+  if(!list.length){toast('檔案裡沒有可匯入的資料');return;}
+  if(!confirm(`要匯入 ${list.length} 筆物品嗎？`))return;
+  if(state.user){await batchSet(list);}else{state.items.push(...list);saveLocal();render();}
+  toast(`已匯入 ${list.length} 筆`);
+}
+async function batchSet(list){
+  for(let i=0;i<list.length;i+=400){
+    const b=fb.db.batch();list.slice(i,i+400).forEach(it=>{it.updated=Date.now();b.set(col().doc(it.id),it);});
+    await b.commit();
+  }
+}
+
+/* ---------- 條碼 ---------- */
+let scanner=null,scanMode='lookup',lastBc='';
+function normBarcode(v){let s=String(v==null?'':v).trim();if(/^\d*\.?\d+e\+?\d+$/i.test(s))s=Number(s).toFixed(0);return s.replace(/\s+/g,'');}
+function findByBarcode(code){
+  return state.items.filter(i=>i.barcode&&i.barcode===code).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.updated||0)-(a.updated||0));
+}
+function loadLib(){
+  if(window.Html5Qrcode)return Promise.resolve();
+  return loadScript('https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js');
+}
+async function stopScanner(){
+  const s=scanner;scanner=null;
+  if(s){try{await s.stop();}catch(e){}try{s.clear();}catch(e){}}
+}
+async function openScan(mode){
+  scanMode=mode;$('#scanManual').value='';$('#scanMsg').textContent='正在啟動相機…';
+  $('#scanDlg').showModal();
+  try{
+    await loadLib();
+    const F=window.Html5QrcodeSupportedFormats;
+    scanner=new Html5Qrcode('reader',{formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.QR_CODE],experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
+    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:140}},code=>finishScan(code),()=>{});
+    $('#scanMsg').textContent='把條碼對準框內，掃到會自動辨識';
+  }catch(e){
+    scanner=null;
+    $('#scanMsg').textContent='無法使用相機（'+((e&&e.message)||e)+'）。可以改用下方手動輸入。';
+  }
+}
+async function finishScan(raw){
+  const code=normBarcode(raw),mode=scanMode;if(!code)return;
+  await stopScanner();
+  if($('#scanDlg').open)$('#scanDlg').close();
+  if(mode==='form')applyBarcodeToForm(code);else lookupBarcode(code);
+}
+function prefillFrom(it){
+  $('#f-name').value=it.name||'';$('#f-cat').value=it.cat||'其他';$('#f-sub').value=it.sub||'';
+  $('#f-unit').value=it.unit||'';$('#f-store').value=it.store||'';
+  $('#f-place').value=it.place||'';$('#f-loc').value=it.loc||'';
+  $('#f-min').value=isNum(it.min)?it.min:'';$('#f-link').value=it.link||'';
+  $('#f-barcode').value=it.barcode||'';lastBc=it.barcode||'';
+  state.photo=it.photo||'';showPhoto();fillLocList();
+}
+function lookupBarcode(code){
+  const hits=findByBarcode(code);
+  if(!hits.length){
+    openForm(null);applyBarcodeToForm(code);toast('沒有這個條碼的紀錄，請新增');return;
+  }
+  const act=hits.filter(i=>i.status==='使用中');
+  const total=act.reduce((s,i)=>s+Number(i.qty||0),0),unit=hits[0].unit||'';
+  $('#resBody').innerHTML=`<h2 style="margin:0 0 4px;font-size:18px">${esc(hits[0].name)}</h2>
+  <div style="font-size:15px">${total>0?`🏠 家裡／公司目前有 <b>${esc(total)}${esc(unit)}</b>（使用中）`:'目前沒有庫存（已用完或不在使用中）'}</div>`+
+  hits.slice(0,5).map(it=>`<div class="card" style="cursor:default;margin-top:8px"><div class="bd">
+    <div class="meta">${it.status!=='使用中'?`<b>${esc(it.status)}</b> · `:''}剩 ${esc(it.qty)}${esc(it.unit||'')} · 📍${esc(fullLoc(it)||'未填')}</div>
+    <div class="meta">${esc(it.date||'')}${isNum(it.price)?' · $'+fmt(it.price):''}${it.expiry?' · 到期 '+esc(it.expiry):''}${badge(it)}</div></div>
+    <div class="qt" style="flex-direction:column;gap:4px;align-items:stretch"><button class="btn sec2" style="width:auto;height:auto;border-radius:10px;padding:5px 10px;font-size:14px" data-act="bc-inc" data-id="${it.id}">＋1</button>
+    <button class="btn sec2" style="width:auto;height:auto;border-radius:10px;padding:5px 10px;font-size:14px" data-act="bc-edit" data-id="${it.id}">編輯</button></div></div>`).join('')+
+  `<div class="acts"><button class="btn" data-act="bc-new" data-id="${hits[0].id}">新增一筆購買紀錄</button><button class="btn sec2" id="resClose">關閉</button></div>`;
+  $('#resDlg').showModal();
+}
+async function lookupOFF(code){
+  if(!/^\d{8,14}$/.test(code))return'';
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),4000);
+  try{
+    const r=await fetch('https://world.openfoodfacts.org/api/v2/product/'+code+'.json?fields=product_name,brands',{signal:ctl.signal});
+    const j=await r.json();
+    if(j&&j.status===1&&j.product&&j.product.product_name){
+      const b=String(j.product.brands||'').split(',')[0].trim(),n=j.product.product_name;
+      return (b&&!n.includes(b)?b+' ':'')+n;
+    }
+  }catch(e){}finally{clearTimeout(t);}
+  return'';
+}
+async function applyBarcodeToForm(code){
+  code=normBarcode(code);if(!code||code===lastBc)return;lastBc=code;
+  $('#f-barcode').value=code;
+  if($('#frm').dataset.id)return;
+  const prev=findByBarcode(code)[0];
+  if(prev){
+    if(!$('#f-name').value.trim())prefillFrom(prev);
+    $('#bcHint').textContent='已帶入先前同條碼的資料，請確認後填金額與數量';checkDup();return;
+  }
+  if($('#f-name').value.trim()){$('#bcHint').textContent='';return;}
+  $('#bcHint').textContent='正在查詢公開商品資料庫…';
+  const n=await lookupOFF(code);
+  if($('#f-barcode').value!==code)return;
+  if(n&&!$('#f-name').value.trim()){$('#f-name').value=n;checkDup();$('#bcHint').textContent='已從公開資料庫帶入名稱，請確認（下次掃描就會記得）';}
+  else $('#bcHint').textContent='資料庫查不到這個條碼，請自己填名稱（下次掃描就會記得）';
+}
+
+/* ---------- Firebase ---------- */
+function getCfg(){try{return JSON.parse(localStorage.getItem(LS_CFG)||'null');}catch(e){return null;}}
+function parseCfg(text){
+  const cfg={};
+  ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'].forEach(k=>{
+    const m=text.match(new RegExp(k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'));if(m)cfg[k]=m[1];
+  });
+  return cfg.apiKey&&cfg.projectId&&cfg.appId?cfg:null;
+}
+const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('無法載入雲端元件（可能目前離線）'));document.head.appendChild(s);});
+async function initCloud(){
+  const cfg=getCfg();if(!cfg)return;
+  try{
+    const base='https://www.gstatic.com/firebasejs/10.12.2/';
+    await loadScript(base+'firebase-app-compat.js');
+    await loadScript(base+'firebase-auth-compat.js');
+    await loadScript(base+'firebase-firestore-compat.js');
+    firebase.initializeApp(cfg);fb.auth=firebase.auth();fb.db=firebase.firestore();
+    try{await fb.db.enablePersistence({synchronizeTabs:true});}catch(e){}
+    state.fbReady=true;
+    fb.auth.onAuthStateChanged(onAuth);
+  }catch(e){state.syncMsg='雲端載入失敗：'+e.message;if(state.tab==='set')renderSettings();}
+}
+const migrated={};
+function onAuth(user){
+  state.user=user;if(fb.unsub){fb.unsub();fb.unsub=null;}
+  if(user){
+    state.items=[];render();
+    fb.unsub=col().onSnapshot(snap=>{state.items=snap.docs.map(d=>d.data());render();maybeMigrate(user.uid);},err=>toast('同步錯誤：'+err.message));
+  }else{state.items=loadLocal();render();}
+  if(state.tab==='set')renderSettings();
+}
+async function uploadLocal(){
+  const local=loadLocal();if(!local.length){toast('這台沒有本機資料');return;}
+  await batchSet(local.map(i=>({...i,id:uid()})));toast(`已上傳 ${local.length} 筆`);
+}
+function maybeMigrate(u){
+  if(migrated[u])return;migrated[u]=1;
+  const flag='inv_mig_'+u;if(localStorage.getItem(flag))return;
+  const local=loadLocal();localStorage.setItem(flag,'1');
+  if(local.length&&confirm(`這台裝置有 ${local.length} 筆本機資料，要上傳到雲端嗎？`))uploadLocal();
+}
+const AUTHERR={'auth/invalid-credential':'帳號或密碼錯誤','auth/wrong-password':'密碼錯誤','auth/user-not-found':'找不到此帳號，請先註冊','auth/email-already-in-use':'此 Email 已註冊，請直接登入','auth/weak-password':'密碼至少 6 碼','auth/invalid-email':'Email 格式不正確','auth/operation-not-allowed':'尚未在 Firebase 啟用 Email/密碼登入','auth/network-request-failed':'網路連線失敗','auth/unauthorized-domain':'此網址尚未加入 Firebase 的授權網域'};
+async function doAuth(kind){
+  const em=$('#em').value.trim(),pw=$('#pw').value;
+  if(!em||!pw){toast('請輸入 Email 和密碼');return;}
+  try{
+    if(kind==='signup')await fb.auth.createUserWithEmailAndPassword(em,pw);else await fb.auth.signInWithEmailAndPassword(em,pw);
+    toast('登入成功');
+  }catch(e){toast(AUTHERR[e.code]||e.message);}
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target;
+  const tab=t.closest('#tabs button');if(tab){setTab(tab.dataset.tab);return;}
+  const chip=t.closest('[data-cat]');if(chip){state.cat=chip.dataset.cat;renderChips();renderList();return;}
+  const act=t.closest('[data-act]');
+  if(act){
+    const it=byId(act.dataset.id);if(!it)return;const a=act.dataset.act;
+    if(a==='inc'||a==='dec'){
+      const n=Math.max(0,Number(it.qty||0)+(a==='inc'?1:-1));const c={...it,qty:n};
+      if(n===0&&it.status==='使用中'){c.status='用完';toast('數量為 0，已標示為用完');}
+      if(a==='inc'&&it.status==='用完')c.status='使用中';
+      upsert(c);
+    }else if(a==='restock'){
+      const v=prompt(`補了多少${it.unit||'個'}？`,'1');if(v==null)return;
+      const n=Number(v);if(isNaN(n)||n<=0){toast('請輸入大於 0 的數字');return;}
+      upsert({...it,qty:Number(it.qty||0)+n,status:'使用中',date:today()});
+    }else if(a==='bc-inc'){
+      const n=Number(it.qty||0)+1;upsert({...it,qty:n,status:'使用中'});
+      $('#resDlg').close();toast(`已 +1，現有 ${n}${it.unit||''}`);
+    }else if(a==='bc-edit'){
+      $('#resDlg').close();openForm(it.id);
+    }else if(a==='bc-new'){
+      $('#resDlg').close();openForm(null);prefillFrom(it);$('#bcHint').textContent='已沿用先前的資料，請填金額與數量';
+    }
+    return;
+  }
+  if(t.closest('a.lnk'))return;
+  const card=t.closest('.card[data-id]');if(card){openForm(card.dataset.id);return;}
+  switch(t.id){
+    case'saveCfg':{const c=parseCfg($('#cfgText').value);if(!c){toast('看不到有效的設定，請整段貼上（需含 apiKey、projectId、appId）');return;}localStorage.setItem(LS_CFG,JSON.stringify(c));location.reload();break;}
+    case'clearCfg':if(confirm('清除後會回到「僅本機」模式（雲端資料不會被刪除）。確定？')){localStorage.removeItem(LS_CFG);location.reload();}break;
+    case'login':doAuth('login');break;
+    case'signup':doAuth('signup');break;
+    case'logout':fb.auth.signOut();break;
+    case'upLocal':uploadLocal();break;
+    case'expCsv':download('物品清單_'+today()+'.csv',toCSV(),'text/csv;charset=utf-8');break;
+    case'expJson':download('物品備份_'+today()+'.json',JSON.stringify(state.items,null,1),'application/json');break;
+    case'impBtn':$('#impFile').click();break;
+    case'copyShop':{const txt='🛒 補貨清單\n'+shopItems().map(i=>`□ ${i.name}${i.store?'（'+i.store+'）':''}`).join('\n');
+      (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('已複製')).catch(()=>prompt('請複製：',txt));break;}
+  }
+});
+document.addEventListener('change',e=>{
+  if(e.target.id==='warn'){localStorage.setItem(LS_WARN,Math.max(0,parseInt(e.target.value,10)||0));render();}
+  if(e.target.id==='statM'){renderStat.m=e.target.value||undefined;renderStat();}
+});
+$('#fab').onclick=()=>openForm(null);
+$('#btnCancel').onclick=()=>$('#dlg').close();
+$('#btnDel').onclick=()=>{const id=$('#frm').dataset.id;if(id&&confirm('確定刪除這筆物品？（若只是用完了，建議把狀態改成「用完」保留紀錄）')){removeItem(id);$('#dlg').close();}};
+$('#frm').addEventListener('submit',saveForm);
+$('#f-name').addEventListener('input',checkDup);
+$('#f-price').addEventListener('input',()=>calcPrice('price'));
+$('#f-uprice').addEventListener('input',()=>calcPrice('uprice'));
+$('#f-qty').addEventListener('input',()=>calcPrice('qty'));
+$('#f-place').addEventListener('change',fillLocList);
+$('#scanTop').onclick=()=>openScan('lookup');
+$('#scanForm').onclick=()=>openScan('form');
+$('#scanClose').onclick=()=>$('#scanDlg').close();
+$('#scanDlg').addEventListener('close',stopScanner);
+$('#scanOk').onclick=()=>finishScan($('#scanManual').value);
+$('#scanManual').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();finishScan($('#scanManual').value);}});
+$('#f-barcode').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();applyBarcodeToForm($('#f-barcode').value);}});
+$('#f-barcode').addEventListener('change',()=>applyBarcodeToForm($('#f-barcode').value));
+$('#resBody').addEventListener('click',e=>{if(e.target.id==='resClose')$('#resDlg').close();});
+$('#f-photo').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{state.photo=await compress(f);showPhoto();}catch(x){toast(x.message);}});
+$('#rmPhoto').onclick=()=>{state.photo='';$('#f-photo').value='';showPhoto();};
+$('#q').addEventListener('input',e=>{state.q=e.target.value;renderList();});
+$('#statusF').addEventListener('change',e=>{state.statusF=e.target.value;renderList();});
+$('#sortF').addEventListener('change',e=>{state.sort=e.target.value;renderList();});
+$('#impFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f);});
+
+/* ---------- 啟動 ---------- */
+$('#f-cat').innerHTML=Object.keys(CATS).map(c=>`<option value="${c}">${CATS[c]} ${c}</option>`).join('');
+$('#f-status').innerHTML=STATUS.map(s=>`<option>${s}</option>`).join('');
+$('#statusF').innerHTML=['使用中','全部',...STATUS.slice(1)].map(s=>`<option value="${s}">${s==='全部'?'狀態：全部':'狀態：'+s}</option>`).join('');
+state.items=loadLocal();
+render();setTab('list');
+initCloud();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+</script>
+</body>
+</html>
