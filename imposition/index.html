@@ -116,16 +116,48 @@ svg.layout { width: 100%; max-width: 100%; height: auto; max-height: 460px; back
   .item .del { justify-self: end; }
 }
 @media (prefers-reduced-motion: no-preference) { button { transition: border-color .15s, color .15s; } }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.h2row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+#msg { font-size: 0.85rem; color: var(--muted); }
+#msg.err { color: var(--bad); }
+.print-only { display: none; }
+#print-input h2 { font-size: 1.3rem; }
+#print-input h3 { font-size: 0.95rem; margin: 12px 0 4px; }
+#print-input p { margin: 4px 0; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  :root:root:root {
+    --bg: #ffffff; --surface: #ffffff; --fg: #111111; --muted: #444444; --line: #bbbbbb; --soft: #eeeeee;
+    --accent: #0a6f8f; --bad: #b3261e; --on-piece: #10141b;
+    --c1: #00a3c8; --c2: #e0408f; --c3: #f0be00; --c4: #8d98ab; --c5: #8d7be0; --c6: #35a874;
+    color-scheme: light;
+  }
+  html, body { background: #ffffff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { padding: 0; font-size: 11pt; }
+  .no-print { display: none !important; }
+  .print-only { display: block; }
+  .wrap { max-width: none; gap: 14px; }
+  .results { display: block; }
+  .result { break-inside: avoid; margin-bottom: 12px; }
+  svg.layout { max-height: 300px; }
+}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
+  <header class="no-print">
     <h1>拼版模數計算機</h1>
-    <p class="lead">設定紙張與印刷品尺寸，算出每種紙一版能拼進幾模，以及需要多少張、多少令紙。</p>
+    <p class="lead no-print">設定紙張與印刷品尺寸，算出每種紙一版能拼進幾模，以及需要多少張、多少令紙。</p>
+    <div class="toolbar no-print">
+      <button type="button" id="imp">匯入設定檔</button>
+      <button type="button" id="exp">儲存設定檔</button>
+      <button type="button" id="reset">還原預設值</button>
+      <span id="msg" role="status"></span>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
   </header>
 
-  <section>
+  <section class="no-print">
     <h2><span class="step">步驟一</span>印刷紙大</h2>
     <div class="panel settings" id="settings">
       <label class="field"><span>咬口 (cm，短邊)</span><input type="number" id="s-bite" step="any" min="0" value="1" inputmode="decimal"></label>
@@ -137,7 +169,7 @@ svg.layout { width: 100%; max-width: 100%; height: auto; max-height: 460px; back
     <p class="note">可印刷尺寸：短邊扣咬口與修邊，長邊扣兩邊修邊。勾選要計算的紙張。「折合全開」是一張這種紙等於幾張全開，對開為 0.5，令數以全開計算。</p>
   </section>
 
-  <section>
+  <section class="no-print">
     <h2><span class="step">步驟二</span>印刷品尺寸與數量</h2>
     <div class="panel items" id="items"></div>
     <button class="primary" id="add" type="button">新增印刷品</button>
@@ -145,9 +177,14 @@ svg.layout { width: 100%; max-width: 100%; height: auto; max-height: 460px; back
   </section>
 
   <section>
-    <h2><span class="step">步驟三</span>拼版結果</h2>
+    <div class="h2row no-print">
+      <h2><span class="step">步驟三</span>拼版結果</h2>
+      <button type="button" class="primary" id="pdf">存成 PDF</button>
+    </div>
+    <p class="note no-print">按「存成 PDF」後，在列印視窗的印表機選「另存為 PDF」。PDF 會同時印出你輸入的紙張與印刷品數字。</p>
+    <div class="print-only" id="print-input"></div>
     <div class="results" id="results"></div>
-    <p class="note">同一版可混拼不同印刷品，程式會找出讓用紙張數最少的模數組合。同一種印刷品會並排成整塊（同方向、整齊排列）方便印刷，並盡量讓空白集中在一側。</p>
+    <p class="note no-print">同一版可混拼不同印刷品，程式會找出讓用紙張數最少的模數組合。同一種印刷品會並排成整塊（同方向、整齊排列）方便印刷，並盡量讓空白集中在一側。</p>
   </section>
 </div>
 
@@ -336,16 +373,19 @@ const r2 = n => Math.round(n * 100) / 100;
 const fmt = n => String(r2(n));
 const fmtInt = n => Math.round(n).toLocaleString('zh-TW');
 
-const papers = [
+const DEF_CFG = { bite: 1, trim: 0, bleed: 0.3, ream: 500 };
+const defPapers = () => [
   { name: '菊全', w: 25, h: 35, f: 1, on: true },
   { name: '對開', w: 21.5, h: 31, f: 0.5, on: true },
   { name: '自訂', w: 24, h: 36, f: 1, on: false }
 ];
-let items = [
+const defItems = () => [
   { name: '封面', w: 21, h: 51.1, q: 1200 },
   { name: '書腰', w: 6, h: 51.1, q: 1200 },
   { name: '小卡', w: 8, h: 12, q: 2400 }
 ];
+let papers = defPapers();
+let items = defItems();
 const cfg = () => ({
   bite: num($('s-bite'), 1), trim: num($('s-trim'), 0), bleed: num($('s-bleed'), 0.3), ream: Math.max(1, num($('s-ream'), 500))
 });
@@ -388,12 +428,12 @@ function buildItems() {
   items.forEach((it, i) => {
     const d = document.createElement('div'); d.className = 'item';
     d.innerHTML = `
-      <label class="field name-f"><span><i class="swatch" style="background:${COLORS[i % COLORS.length]}"></i>名稱</span><input type="text" id="it-n-${it.id}" value="${it.name}"></label>
+      <label class="field name-f"><span><i class="swatch" style="background:${COLORS[i % COLORS.length]}"></i>名稱</span><input type="text" id="it-n-${it.id}" value="${esc(it.name)}"></label>
       <label class="field"><span>寬 (cm)</span><input type="number" id="it-w-${it.id}" step="any" min="0" value="${it.w}" inputmode="decimal"></label>
       <label class="field"><span>高 (cm)</span><input type="number" id="it-h-${it.id}" step="any" min="0" value="${it.h}" inputmode="decimal"></label>
       <label class="field"><span>數量 (張)</span><input type="number" id="it-q-${it.id}" step="1" min="0" value="${it.q}" inputmode="numeric"></label>
       <div class="real" id="it-r-${it.id}"></div>
-      <button class="del" type="button" id="it-d-${it.id}" aria-label="刪除 ${it.name}">刪除</button>`;
+      <button class="del" type="button" id="it-d-${it.id}" aria-label="刪除 ${esc(it.name)}">刪除</button>`;
     box.appendChild(d);
     $(`it-n-${it.id}`).addEventListener('input', e => { it.name = e.target.value; schedule(); });
     ['w', 'h', 'q'].forEach(k => $(`it-${k}-${it.id}`).addEventListener('input', e => { it[k] = num(e.target); schedule(); }));
@@ -430,7 +470,7 @@ const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 let timer = null, runId = 0;
 function schedule() {
-  updateReadouts(); updateItemReal();
+  saveState(); updateReadouts(); updateItemReal();
   clearTimeout(timer); timer = setTimeout(run, 250);
   const out = $('results');
   if (!out.querySelector('.busy')) out.insertAdjacentHTML('afterbegin', '');
@@ -481,7 +521,106 @@ function card(p, g, res, list, c) {
   </article>`;
 }
 
-buildPapers(); buildItems(); updateReadouts(); run();
+
+/* ---------- 記住畫面、設定檔、PDF ---------- */
+const STORE = 'imposition-state-v1';
+const pad2 = x => String(x).padStart(2, '0');
+const stamp = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+const getState = () => ({
+  app: 'imposition', version: 1, cfg: cfg(),
+  papers: papers.map(p => ({ w: p.w, h: p.h, f: p.f, on: p.on })),
+  items: items.map(i => ({ name: i.name, w: i.w, h: i.h, q: i.q }))
+});
+function setCfg(c) {
+  $('s-bite').value = c.bite; $('s-trim').value = c.trim; $('s-bleed').value = c.bleed; $('s-ream').value = c.ream;
+}
+function applyState(st) {
+  if (!st || typeof st !== 'object') return false;
+  const n = (v, d) => { v = parseFloat(v); return isFinite(v) ? v : d; };
+  const sc = st.cfg || {};
+  setCfg({ bite: n(sc.bite, DEF_CFG.bite), trim: n(sc.trim, DEF_CFG.trim), bleed: n(sc.bleed, DEF_CFG.bleed), ream: Math.max(1, n(sc.ream, DEF_CFG.ream)) });
+  if (Array.isArray(st.papers)) papers.forEach((p, i) => {
+    const s = st.papers[i];
+    if (s) { p.w = n(s.w, p.w); p.h = n(s.h, p.h); p.f = n(s.f, p.f); p.on = !!s.on; }
+  });
+  if (Array.isArray(st.items)) {
+    items = st.items.slice(0, 50).map(s => ({ id: nextId++, name: String(s.name == null ? '' : s.name).slice(0, 40), w: n(s.w, 0), h: n(s.h, 0), q: n(s.q, 0) }));
+  }
+  return true;
+}
+function saveState() { try { localStorage.setItem(STORE, JSON.stringify(getState())); } catch (e) {} }
+function loadState() { try { const t = localStorage.getItem(STORE); if (t) applyState(JSON.parse(t)); } catch (e) {} }
+let msgTimer = null;
+function say(text, kind) {
+  const m = $('msg'); m.textContent = text; m.className = kind || '';
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => { m.textContent = ''; }, 5000);
+}
+function refreshAll() { buildPapers(); buildItems(); updateReadouts(); fillPrint(); run(); }
+
+$('exp').addEventListener('click', () => {
+  const d = new Date();
+  const name = `拼版設定-${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}.json`;
+  const blob = new Blob([JSON.stringify(getState(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  say('已儲存設定檔：' + name);
+});
+$('imp').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const st = JSON.parse(r.result);
+      if (!st || st.app !== 'imposition') throw new Error('bad');
+      applyState(st); saveState(); refreshAll();
+      say('已匯入：' + f.name);
+    } catch (err) { say('匯入失敗：這不是拼版設定檔。', 'err'); }
+    e.target.value = '';
+  };
+  r.onerror = () => say('讀不到這個檔案。', 'err');
+  r.readAsText(f);
+});
+let resetArmed = null;
+$('reset').addEventListener('click', () => {
+  const b = $('reset');
+  if (!resetArmed) {
+    b.textContent = '再按一次確認還原';
+    resetArmed = setTimeout(() => { resetArmed = null; b.textContent = '還原預設值'; }, 3000);
+    return;
+  }
+  clearTimeout(resetArmed); resetArmed = null; b.textContent = '還原預設值';
+  papers = defPapers(); nextId = 1; items = defItems(); items.forEach(it => { it.id = nextId++; });
+  setCfg(DEF_CFG);
+  try { localStorage.removeItem(STORE); } catch (e) {}
+  refreshAll(); say('已還原預設值');
+});
+
+function fillPrint() {
+  const c = cfg();
+  const prow = papers.filter(p => p.on && p.w > 0 && p.h > 0).map(p => {
+    const g = paperGeom(p, c);
+    return `<tr><td>${esc(p.name)}</td><td>${fmt(p.w)} × ${fmt(p.h)}</td><td>${fmt(g.wcm)} × ${fmt(g.hcm)}</td><td>${fmt(g.pw)} × ${fmt(g.ph)}</td><td>${p.f}</td></tr>`;
+  }).join('');
+  const irow = items.filter(it => it.w > 0 && it.h > 0 && it.q > 0).map(it =>
+    `<tr><td>${esc(it.name || '未命名')}</td><td>${fmt(it.w)} × ${fmt(it.h)}</td><td>${fmt(it.w + 2 * c.bleed)} × ${fmt(it.h + 2 * c.bleed)}</td><td>${fmtInt(it.q)}</td></tr>`).join('');
+  $('print-input').innerHTML = `
+    <h2>拼版計算結果</h2>
+    <p class="sub">列印時間 ${stamp(new Date())}</p>
+    <h3>設定</h3>
+    <p>咬口 ${fmt(c.bite)} cm｜其它三面修邊 ${fmt(c.trim)} cm｜印刷品四邊各加修邊 ${fmt(c.bleed)} cm｜1 令 ${fmtInt(c.ream)} 張</p>
+    <h3>紙張</h3>
+    <div class="table-wrap"><table><thead><tr><th>紙張</th><th>英吋</th><th>換算 cm</th><th>實際可印刷 cm</th><th>折合全開</th></tr></thead><tbody>${prow || '<tr><td colspan="5">未勾選紙張</td></tr>'}</tbody></table></div>
+    <h3>印刷品</h3>
+    <div class="table-wrap"><table><thead><tr><th>名稱</th><th>成品尺寸 cm</th><th>實際尺寸 cm</th><th>數量</th></tr></thead><tbody>${irow || '<tr><td colspan="4">尚未輸入</td></tr>'}</tbody></table></div>`;
+}
+window.addEventListener('beforeprint', fillPrint);
+$('pdf').addEventListener('click', () => { fillPrint(); window.print(); });
+
+loadState(); buildPapers(); buildItems(); updateReadouts(); fillPrint(); run();
 </script>
 
 <script>
