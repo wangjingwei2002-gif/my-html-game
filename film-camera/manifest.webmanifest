@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "底片相機",
+  "short_name": "底片相機",
+  "description": "Nikon F5 + Colorplus 200 風格的底片色調相機，可即時預覽拍照，也能替現有照片上色調，照片不會上傳",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

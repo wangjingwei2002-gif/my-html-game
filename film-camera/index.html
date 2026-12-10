@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>底片相機</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{--fg:#f3ece2;--dim:#9a9086;--acc:#ff9a3d;--panel:#16130f;--line:#2b251e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--fg);overflow:hidden;overscroll-behavior:none;
+  font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#top{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px}
+.chip{height:36px;padding:0 14px;border-radius:18px;background:#1b1712;border:1px solid var(--line);font-size:14px;white-space:nowrap}
+.chip:active{background:#2a231b}
+#btnPreset{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--acc)}
+#stage{flex:1;position:relative;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#view{background:#0d0c0a;border-radius:4px;touch-action:none}
+#bottom{flex:none;height:128px;display:flex;align-items:center;justify-content:space-around;padding:0 18px}
+#thumb{width:58px;height:58px;border-radius:12px;background:#1b1712 center/cover no-repeat;border:1px solid var(--line)}
+#flip{width:58px;height:58px;border-radius:50%;background:#1b1712;border:1px solid var(--line);font-size:13px}
+#shutter{width:80px;height:80px;border-radius:50%;border:4px solid #f3ece2;display:flex;align-items:center;justify-content:center;padding:0}
+#shutter span{display:block;width:62px;height:62px;border-radius:50%;background:#f3ece2;transition:transform .08s}
+#shutter:active span{transform:scale(.88)}
+#shutter[disabled]{opacity:.45}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#flash.on{opacity:.7;transition:none}
+#focus{position:absolute;width:64px;height:64px;border:1.5px solid var(--acc);border-radius:8px;pointer-events:none;opacity:0;transform:scale(1.3);transition:opacity .2s,transform .2s}
+#focus.on{opacity:1;transform:scale(1)}
+#msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;line-height:1.6;color:var(--dim);background:#000}
+#msg[hidden]{display:none}
+#msg .row{display:flex;gap:10px}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:68vh;overflow:auto;background:var(--panel);border-top:1px solid var(--line);
+  border-radius:18px 18px 0 0;padding:14px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s ease;z-index:20}
+#sheet.open{transform:none}
+#sheet h3{margin:6px 0 10px;font-size:13px;font-weight:600;color:var(--dim);letter-spacing:.08em}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.presets .chip.sel{background:var(--acc);color:#1a1209;border-color:var(--acc)}
+.row2{display:grid;grid-template-columns:92px 1fr 64px;align-items:center;gap:10px;margin:10px 0;font-size:14px}
+.row2 output{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums;font-size:13px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.tg{display:flex;justify-content:space-between;align-items:center;margin:14px 0;font-size:14px}
+.tg input{width:22px;height:22px;accent-color:var(--acc)}
+.sheetbtns{display:flex;gap:10px;margin-top:12px}
+.sheetbtns .chip{flex:1}
+#viewer{position:fixed;inset:0;background:#000;z-index:30;display:none;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#viewer.open{display:flex}
+#viewer .imgwrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#viewer img{max-width:100%;max-height:100%;object-fit:contain}
+#viewer .bar{flex:none;display:flex;gap:10px;padding:14px}
+#viewer .bar .chip{flex:1;height:46px;border-radius:23px;font-size:15px}
+#viewer .bar .primary{background:var(--acc);color:#1a1209;border-color:var(--acc);font-weight:600}
+#toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(10px);background:#1d1812ee;border:1px solid var(--line);
+  padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:40;max-width:86vw;text-align:center}
+#toast.on{opacity:1;transform:translateX(-50%)}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <button class="chip" id="btnAspect">2:3</button>
+    <button class="chip" id="btnPreset">Colorplus 200</button>
+    <button class="chip" id="btnImport">匯入</button>
+    <button class="chip" id="btnSet">設定</button>
+  </div>
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="focus"></div>
+    <div id="flash"></div>
+    <div id="msg" hidden></div>
+  </div>
+  <div id="bottom">
+    <button id="thumb" aria-label="最近一張"></button>
+    <button id="shutter" aria-label="拍照"><span></span></button>
+    <button id="flip">翻轉</button>
+  </div>
+</div>
+
+<div id="sheet"></div>
+<div id="viewer">
+  <div class="imgwrap"><img id="vimg" alt=""></div>
+  <div class="bar">
+    <button class="chip" id="vClose">關閉</button>
+    <button class="chip" id="vShare">分享</button>
+    <button class="chip primary" id="vSave">儲存到手機</button>
+  </div>
+</div>
+<div id="toast"></div>
+<input type="file" id="file" accept="image/*" multiple>
+
+<script>
+'use strict';
+/* ============ 設定 ============ */
+const $ = s => document.querySelector(s);
+const MAXOUT = 4608;               // 輸出長邊上限(px)
+const ASP = {'2:3':2/3,'3:4':3/4,'4:5':4/5,'1:1':1,'9:16':9/16};
+const ASP_ORDER = Object.keys(ASP);
+
+const CTRL = [
+  {k:'exposure', n:'曝光',     min:-1.5, max:1.5, step:.05, f:v=>(v>0?'+':'')+v.toFixed(2)+' EV'},
+  {k:'strength', n:'底片強度', min:0,    max:1,   step:.01, f:v=>Math.round(v*100)+'%'},
+  {k:'warm',     n:'色溫',     min:-1,   max:1,   step:.05, f:v=>v>0?'偏暖 '+v.toFixed(2):v<0?'偏冷 '+(-v).toFixed(2):'標準'},
+  {k:'contrast', n:'對比',     min:-.5,  max:.5,  step:.05, f:v=>(v>0?'+':'')+v.toFixed(2)},
+  {k:'fade',     n:'暗部褪色', min:0,    max:1,   step:.05, f:v=>Math.round(v*100)+'%'},
+  {k:'grain',    n:'顆粒',     min:0,    max:1,   step:.05, f:v=>Math.round(v*100)+'%'},
+  {k:'hal',      n:'紅暈光暈', min:0,    max:1,   step:.05, f:v=>Math.round(v*100)+'%'},
+  {k:'glow',     n:'柔光',     min:0,    max:1,   step:.05, f:v=>Math.round(v*100)+'%'},
+  {k:'vig',      n:'暗角',     min:0,    max:1,   step:.05, f:v=>Math.round(v*100)+'%'},
+];
+const PRESETS = {
+  colorplus: {name:'Colorplus 200', p:{exposure:.15,strength:1,warm:0,   contrast:0,   fade:.40,grain:.38,hal:.40,glow:.35,vig:.20}},
+  sun:       {name:'暖陽',          p:{exposure:.20,strength:1,warm:.45,  contrast:.10, fade:.30,grain:.42,hal:.65,glow:.40,vig:.25}},
+  mist:      {name:'柔霧',          p:{exposure:.30,strength:1,warm:.10,  contrast:-.20,fade:.65,grain:.35,hal:.50,glow:.80,vig:.15}},
+  clean:     {name:'清透',          p:{exposure:.10,strength:1,warm:-.15, contrast:.10, fade:.15,grain:.22,hal:.20,glow:.15,vig:.12}},
+};
+const PRESET_ORDER = Object.keys(PRESETS);
+
+let S = {preset:'colorplus', p:{...PRESETS.colorplus.p}, aspect:'2:3', autosave:true, stamp:false, facing:'environment'};
+try { const j = JSON.parse(localStorage.getItem('filmcam.v1')||'null'); if (j) S = {...S, ...j, p:{...S.p, ...(j.p||{})}}; } catch(e){}
+const persist = () => { try { localStorage.setItem('filmcam.v1', JSON.stringify(S)); } catch(e){} };
+
+/* ============ WebGL 底片調色 ============ */
+const VS = `attribute vec2 a;varying vec2 vUv;void main(){vUv=a*0.5+0.5;gl_Position=vec4(a,0.0,1.0);}`;
+const FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uOut, uScale, uOff;
+uniform float uMirror,uStrength,uExp,uWarm,uGrain,uHal,uGlow,uVig,uFade,uCon,uSeed;
+const vec3 LW = vec3(0.2126,0.7152,0.0722);
+
+vec3 src(vec2 p){ p.x = mix(p.x, 1.0-p.x, uMirror); return texture2D(uTex, p*uScale+uOff).rgb; }
+float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float shoulder(float x){ const float k = 0.74; if (x <= k) return x; float r = 1.0-k; return k + r*(1.0-exp(-(x-k)/r)); }
+
+void main(){
+  vec2 uv = vUv;
+  vec3 orig = src(uv);
+  float md = min(uOut.x, uOut.y);
+  vec2 px = vec2(md)/uOut;
+
+  // 柔光 / 光暈取樣（螺旋 12 點，逐像素旋轉避免條紋）
+  float j = hash(gl_FragCoord.xy + uSeed*13.37)*6.2831853;
+  vec3 glow = vec3(0.0), halo = vec3(0.0);
+  for (int i=0; i<12; i++){
+    float fi = float(i);
+    float a = j + fi*2.39996323;
+    float rr = sqrt((fi+0.5)/12.0);
+    vec2 d = vec2(cos(a), sin(a))*rr*px;
+    glow += src(uv + d*0.012);
+    halo += max(src(uv + d*0.040) - 0.72, 0.0);
+  }
+  glow /= 12.0; halo /= 12.0;
+
+  float ev = exp2(uExp);
+  vec3 c = orig*ev;
+  c = mix(c, glow*ev, 0.22*uGlow);                    // 柔焦擴散
+  c += halo*uGlow*0.30;                               // 亮部溢光
+
+  // 色調曲線：亮部柔和肩部 + 輕 S 曲線
+  c = max(c, 0.0);
+  float mx = max(max(c.r, c.g), max(c.b, 1e-4));
+  vec3 cCh = vec3(shoulder(c.r), shoulder(c.g), shoulder(c.b));   // 逐色版壓縮（亮部自然去飽和）
+  vec3 cHue = c*(shoulder(mx)/mx);                                // 依最亮色版壓縮（保留膚色色相）
+  c = mix(cCh, cHue, 0.65);
+  vec3 sc = c*c*(3.0-2.0*c);
+  c = mix(c, sc, clamp(0.30+uCon, 0.0, 1.0));
+
+  // 紅橘色 halation：光從亮部滲進鄰近暗處（已經是白的地方不再染色）
+  float l0 = dot(c, LW);
+  c += halo*vec3(1.0, 0.36, 0.10)*(1.2*uHal)*(1.0 - smoothstep(0.50, 0.95, l0));
+
+  // 分區調色：暗部藍青、中間調暖、亮部乾淨微冷
+  float l = dot(c, LW);
+  float shw = pow(1.0 - smoothstep(0.0, 0.5, l), 1.6);
+  float hiw = smoothstep(0.7, 1.0, l);
+  float mid = smoothstep(0.08, 0.40, l)*(1.0 - smoothstep(0.55, 0.92, l));
+  c += shw*vec3(-0.016, 0.004, 0.034);
+  c *= 1.0 + mid*vec3(0.035, 0.0, -0.060);
+  c *= mix(vec3(1.0), vec3(0.994,1.0,1.010), hiw);
+
+  // 色溫
+  c.r *= 1.0 + 0.09*uWarm;
+  c.g *= 1.0 + 0.012*uWarm;
+  c.b *= 1.0 - 0.11*uWarm;
+
+  // 飽和度（綠色略收）
+  l = dot(c, LW);
+  float gw = max(0.0, c.g - max(c.r, c.b));
+  float sat = 1.08 - clamp(gw*3.0, 0.0, 0.25);
+  c = mix(vec3(l), c, sat);
+
+  // 黑位抬升（偏藍）與白位
+  vec3 lift = uFade*vec3(0.030, 0.036, 0.058);
+  c = c*(vec3(1.0)-lift) + lift;
+  c *= 0.985;
+
+  // 暗角
+  vec2 dd = (uv-0.5)*uOut/md;
+  float v = smoothstep(0.30, 0.95, length(dd));
+  c *= 1.0 - uVig*0.40*v;
+
+  // 顆粒（尺寸隨輸出大小縮放，預覽與成品視覺一致）
+  float gs = max(1.0, max(uOut.x,uOut.y)/1700.0);
+  vec2 cell = floor(gl_FragCoord.xy/gs);
+  float mono = (hash(cell+uSeed*7.1) + hash(cell+31.7+uSeed*3.3) + hash(cell+77.3+uSeed*5.9))/3.0 - 0.5;
+  vec3 cn = vec3(hash(cell+11.1+uSeed), hash(cell+23.3+uSeed*1.7), hash(cell+47.7+uSeed*2.3)) - 0.5;
+  float lw = dot(c, LW);
+  float amp = uGrain*0.38*(0.30 + 0.70*(1.0 - smoothstep(0.50, 0.95, lw)));
+  c += (vec3(mono)*0.8 + cn*0.28)*amp;
+
+  vec3 outc = mix(orig, c, uStrength);
+  gl_FragColor = vec4(clamp(outc, 0.0, 1.0), 1.0);
+}`;
+
+function makeRenderer(canvas, preserve){
+  const gl = canvas.getContext('webgl', {alpha:false, antialias:false, depth:false, stencil:false,
+    preserveDrawingBuffer:!!preserve, powerPreference:'high-performance'});
+  if (!gl) throw new Error('這個瀏覽器不支援 WebGL');
+  const sh = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Shader 編譯失敗：' + gl.getShaderInfoLog(s));
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Shader 連結失敗：' + gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  ['uTex','uOut','uScale','uOff','uMirror','uStrength','uExp','uWarm','uGrain','uHal','uGlow','uVig','uFade','uCon','uSeed']
+    .forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.uniform1i(U.uTex, 0);
+
+  return {
+    canvas, gl,
+    maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    draw(source, sw, sh_, ow, oh, p, mirror, seed){
+      if (canvas.width !== ow || canvas.height !== oh){ canvas.width = ow; canvas.height = oh; }
+      gl.viewport(0, 0, ow, oh);
+      const ta = ow/oh, sa = sw/sh_;
+      let sx = 1, sy = 1;
+      if (sa > ta) sx = ta/sa; else sy = sa/ta;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      gl.uniform2f(U.uOut, ow, oh);
+      gl.uniform2f(U.uScale, sx, sy);
+      gl.uniform2f(U.uOff, (1-sx)/2, (1-sy)/2);
+      gl.uniform1f(U.uMirror, mirror ? 1 : 0);
+      gl.uniform1f(U.uStrength, p.strength);
+      gl.uniform1f(U.uExp, p.exposure);
+      gl.uniform1f(U.uWarm, p.warm);
+      gl.uniform1f(U.uGrain, p.grain);
+      gl.uniform1f(U.uHal, p.hal);
+      gl.uniform1f(U.uGlow, p.glow);
+      gl.uniform1f(U.uVig, p.vig);
+      gl.uniform1f(U.uFade, p.fade);
+      gl.uniform1f(U.uCon, p.contrast);
+      gl.uniform1f(U.uSeed, seed);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  };
+}
+
+/* ============ 狀態與元素 ============ */
+const view = $('#view'), stage = $('#stage'), video = document.createElement('video');
+video.muted = true; video.playsInline = true; video.setAttribute('playsinline',''); video.autoplay = true;
+let prev, expR;                      // 預覽 / 輸出 renderer
+let stream = null, track = null, ic = null, photoCaps = null, camOn = false, busy = false, frameN = 0;
+let lastBlob = null, lastName = '', lastUrl = null;
+
+try { prev = makeRenderer(view, false); }
+catch(e){ showMsg('無法使用 WebGL：' + e.message, [['匯入照片', () => $('#file').click()]]); }
+
+/* ============ 工具 ============ */
+function toast(t, ms=2200){
+  const el = $('#toast'); el.textContent = t; el.classList.add('on');
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('on'), ms);
+}
+function showMsg(text, btns){
+  const m = $('#msg'); m.innerHTML = '';
+  const p = document.createElement('div'); p.textContent = text; m.appendChild(p);
+  const r = document.createElement('div'); r.className = 'row';
+  (btns||[]).forEach(([label, fn]) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; b.onclick = fn; r.appendChild(b); });
+  m.appendChild(r); m.hidden = false;
+}
+const hideMsg = () => { $('#msg').hidden = true; };
+function targetAspect(){
+  const r = ASP[S.aspect]; const portrait = window.innerHeight >= window.innerWidth;
+  return portrait ? r : 1/r;
+}
+function stamp(){ const d = new Date(), z = n => String(n).padStart(2,'0'); return {y:String(d.getFullYear()).slice(2), m:z(d.getMonth()+1), d:z(d.getDate()), H:z(d.getHours()), M:z(d.getMinutes()), S:z(d.getSeconds())}; }
+function fileName(){ const t = stamp(); return `FILM_20${t.y}${t.m}${t.d}_${t.H}${t.M}${t.S}.jpg`; }
+
+/* ============ 相機 ============ */
+async function startCamera(){
+  stopCamera(); hideMsg();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    showMsg('這個環境無法使用相機。請用 HTTPS 網址（例如 GitHub Pages）在 Chrome 開啟。你仍可用「匯入」替現有照片上底片色調。', [['匯入照片', () => $('#file').click()]]);
+    return;
+  }
+  const hasIC = 'ImageCapture' in window;
+  const v = {facingMode:{ideal:S.facing}, width:{ideal: hasIC ? 1440 : 2560}, height:{ideal: hasIC ? 1080 : 1920}, frameRate:{ideal:30}};
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio:false, video:v});
+  } catch(e){
+    showMsg('無法開啟相機（' + (e.name||'錯誤') + '）。請在瀏覽器網址列左側允許「相機」權限後重試。', [['重試', startCamera], ['匯入照片', () => $('#file').click()]]);
+    return;
+  }
+  video.srcObject = stream;
+  try { await video.play(); } catch(e){}
+  track = stream.getVideoTracks()[0];
+  ic = null; photoCaps = null;
+  if (hasIC){
+    try { ic = new ImageCapture(track); photoCaps = await ic.getPhotoCapabilities(); } catch(e){}
+  }
+  camOn = true;
+  buildSheet();
+}
+function stopCamera(){
+  camOn = false;
+  if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  track = null; ic = null;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else if (!camOn) startCamera(); });
+
+/* ============ 預覽 ============ */
+let lastLayout = '';
+function layoutView(){
+  const r = stage.getBoundingClientRect();
+  const ta = targetAspect();
+  let w = r.width, h = w/ta;
+  if (h > r.height){ h = r.height; w = h*ta; }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const key = [Math.round(w), Math.round(h), dpr].join('x');
+  view.style.width = w + 'px'; view.style.height = h + 'px';
+  if (key !== lastLayout){ lastLayout = key; }
+  return {pw:Math.max(2, Math.round(w*dpr)), ph:Math.max(2, Math.round(h*dpr))};
+}
+function loop(){
+  requestAnimationFrame(loop);
+  if (!prev || !camOn || document.hidden || video.readyState < 2 || !video.videoWidth) return;
+  const {pw, ph} = layoutView();
+  frameN++;
+  prev.draw(video, video.videoWidth, video.videoHeight, pw, ph, S.p, S.facing === 'user', (frameN>>1) % 24);
+}
+requestAnimationFrame(loop);
+window.addEventListener('resize', () => { if (!camOn) layoutView(); });
+
+/* 點一下對焦 */
+view.addEventListener('pointerdown', async ev => {
+  if (!track) return;
+  const r = view.getBoundingClientRect();
+  const x = (ev.clientX - r.left)/r.width, y = (ev.clientY - r.top)/r.height;
+  const f = $('#focus'), sr = stage.getBoundingClientRect();
+  f.style.left = (ev.clientX - sr.left - 32) + 'px'; f.style.top = (ev.clientY - sr.top - 32) + 'px';
+  f.classList.add('on'); clearTimeout(f._t); f._t = setTimeout(() => f.classList.remove('on'), 900);
+  try { await track.applyConstraints({advanced:[{pointsOfInterest:[{x, y}], focusMode:'single-shot'}]}); } catch(e){}
+});
+
+/* ============ 拍照與輸出 ============ */
+async function decodeBlob(blob){
+  try { return await createImageBitmap(blob, {imageOrientation:'from-image'}); }
+  catch(e){ return await createImageBitmap(blob); }
+}
+function bitmapToCanvas(bmp, rotateCW){
+  let w = bmp.width, h = bmp.height;
+  const cap = Math.min(expRenderer().maxTex, 8192);
+  const sc = Math.min(1, cap/Math.max(w, h));
+  const cw = Math.round(w*sc), ch = Math.round(h*sc);
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  if (rotateCW){
+    c.width = ch; c.height = cw;
+    ctx.translate(c.width, 0); ctx.rotate(Math.PI/2);
+    ctx.drawImage(bmp, 0, 0, cw, ch);
+  } else {
+    c.width = cw; c.height = ch; ctx.drawImage(bmp, 0, 0, cw, ch);
+  }
+  return c;
+}
+function expRenderer(){
+  if (!expR) expR = makeRenderer(document.createElement('canvas'), true);
+  return expR;
+}
+async function renderStill(srcCanvas, ta){
+  const sw = srcCanvas.width, sh = srcCanvas.height;
+  if (!ta) ta = sw/sh;
+  const sa = sw/sh;
+  const cw = sa > ta ? sh*ta : sw, ch = sa > ta ? sh : sw/ta;
+  const k = Math.min(1, MAXOUT/Math.max(cw, ch));
+  const ow = Math.max(2, Math.round(cw*k)), oh = Math.max(2, Math.round(ch*k));
+  const r = expRenderer();
+  r.draw(srcCanvas, sw, sh, ow, oh, S.p, false, Math.random()*20);
+  const out = document.createElement('canvas'); out.width = ow; out.height = oh;
+  const ctx = out.getContext('2d'); ctx.drawImage(r.canvas, 0, 0);
+  if (S.stamp){
+    const t = stamp(), txt = `'${t.y} ${t.m} ${t.d}`;
+    const fs = Math.round(Math.max(ow, oh)*0.026);
+    ctx.font = `bold ${fs}px "Courier New", monospace`;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+    const x = ow - fs*1.1, y = oh - fs*1.2;
+    ctx.shadowColor = 'rgba(255,110,20,.85)'; ctx.shadowBlur = fs*0.45; ctx.fillStyle = '#ff9a3d';
+    ctx.fillText(txt, x, y);
+    ctx.shadowBlur = 0; ctx.fillStyle = '#ffb066'; ctx.fillText(txt, x, y);
+  }
+  const blob = await new Promise(res => out.toBlob(res, 'image/jpeg', 0.95));
+  out.width = out.height = 1;
+  return blob;
+}
+function setLast(blob, name){
+  lastBlob = blob; lastName = name;
+  if (lastUrl) URL.revokeObjectURL(lastUrl);
+  lastUrl = URL.createObjectURL(blob);
+  $('#thumb').style.backgroundImage = `url(${lastUrl})`;
+}
+function saveBlob(blob, name){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+async function shoot(){
+  if (busy || !camOn) return;
+  busy = true; $('#shutter').disabled = true;
+  const fl = $('#flash'); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 60);
+  if (navigator.vibrate) navigator.vibrate(15);
+  try {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    let bmp = null;
+    if (ic){
+      try {
+        const opt = {fillLightMode:'off'};
+        if (photoCaps && photoCaps.imageWidth && photoCaps.imageWidth.max) opt.imageWidth = photoCaps.imageWidth.max;
+        const blob = await ic.takePhoto(opt);
+        bmp = await decodeBlob(blob);
+      } catch(e){ bmp = null; }
+    }
+    let src;
+    if (bmp){
+      const rotate = (bmp.width > bmp.height) !== (vw > vh);
+      src = bitmapToCanvas(bmp, rotate); bmp.close && bmp.close();
+    } else {
+      src = bitmapToCanvas(await createImageBitmap(video), false);
+    }
+    const blob = await renderStill(src, targetAspect());
+    src.width = src.height = 1;
+    const name = fileName();
+    setLast(blob, name);
+    if (S.autosave){ saveBlob(blob, name); toast('已儲存 ' + name); }
+    else toast('完成，點左下角縮圖可儲存');
+  } catch(e){
+    toast('拍照失敗：' + (e.message || e), 4000);
+  } finally {
+    busy = false; $('#shutter').disabled = false;
+  }
+}
+
+/* ============ 匯入現有照片 ============ */
+async function importFiles(files){
+  files = [...files].filter(f => f.type.startsWith('image/'));
+  if (!files.length) return;
+  const multi = files.length > 1;
+  for (let i = 0; i < files.length; i++){
+    toast(`處理中 ${i+1}/${files.length}…`, 60000);
+    try {
+      const bmp = await decodeBlob(files[i]);
+      const c = bitmapToCanvas(bmp, false); bmp.close && bmp.close();
+      const blob = await renderStill(c, 0);
+      c.width = c.height = 1;
+      const base = files[i].name.replace(/\.[^.]+$/, '').replace(/[^\w一-鿿-]+/g, '_');
+      const name = `FILM_${base}.jpg`;
+      setLast(blob, name);
+      if (multi) saveBlob(blob, name);
+      else openViewer();
+    } catch(e){ toast('處理失敗：' + (e.message || e), 4000); }
+  }
+  toast(multi ? `已處理並儲存 ${files.length} 張` : '完成');
+}
+$('#btnImport').onclick = () => $('#file').click();
+$('#file').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
+
+/* ============ 檢視 / 儲存 / 分享 ============ */
+function openViewer(){
+  if (!lastBlob) return toast('還沒有照片');
+  $('#vimg').src = lastUrl; $('#viewer').classList.add('open');
+}
+$('#thumb').onclick = openViewer;
+$('#vClose').onclick = () => $('#viewer').classList.remove('open');
+$('#vSave').onclick = () => { saveBlob(lastBlob, lastName); toast('已儲存 ' + lastName); };
+$('#vShare').onclick = async () => {
+  try {
+    const f = new File([lastBlob], lastName, {type:'image/jpeg'});
+    if (navigator.canShare && navigator.canShare({files:[f]})) await navigator.share({files:[f]});
+    else toast('這個瀏覽器不支援分享，請用「儲存到手機」');
+  } catch(e){}
+};
+
+/* ============ 控制列 ============ */
+$('#shutter').onclick = shoot;
+$('#flip').onclick = () => { S.facing = S.facing === 'user' ? 'environment' : 'user'; persist(); startCamera(); };
+$('#btnAspect').onclick = () => {
+  S.aspect = ASP_ORDER[(ASP_ORDER.indexOf(S.aspect)+1) % ASP_ORDER.length]; persist(); refreshChips();
+};
+$('#btnPreset').onclick = () => {
+  const i = PRESET_ORDER.indexOf(S.preset);
+  applyPreset(PRESET_ORDER[(i+1) % PRESET_ORDER.length]);
+};
+$('#btnSet').onclick = () => $('#sheet').classList.toggle('open');
+stage.addEventListener('pointerdown', () => $('#sheet').classList.remove('open'), true);
+function refreshChips(){
+  $('#btnAspect').textContent = S.aspect;
+  $('#btnPreset').textContent = S.preset === 'custom' ? '自訂' : PRESETS[S.preset].name;
+}
+function applyPreset(k){
+  S.preset = k; S.p = {...PRESETS[k].p}; persist(); refreshChips(); syncSheet();
+}
+
+/* ============ 設定面板 ============ */
+function buildSheet(){
+  const sh = $('#sheet'); sh.innerHTML = '';
+  const h1 = document.createElement('h3'); h1.textContent = '色調風格'; sh.appendChild(h1);
+  const pr = document.createElement('div'); pr.className = 'presets';
+  PRESET_ORDER.forEach(k => {
+    const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.textContent = PRESETS[k].name;
+    b.onclick = () => applyPreset(k); pr.appendChild(b);
+  });
+  sh.appendChild(pr);
+  const h2 = document.createElement('h3'); h2.textContent = '細部調整'; sh.appendChild(h2);
+  CTRL.forEach(c => {
+    const row = document.createElement('label'); row.className = 'row2';
+    row.innerHTML = `<span>${c.n}</span><input type="range" min="${c.min}" max="${c.max}" step="${c.step}" data-k="${c.k}"><output></output>`;
+    const inp = row.querySelector('input'), out = row.querySelector('output');
+    inp.value = S.p[c.k]; out.textContent = c.f(S.p[c.k]);
+    inp.oninput = () => { S.p[c.k] = +inp.value; out.textContent = c.f(S.p[c.k]); S.preset = 'custom'; persist(); refreshChips(); markPreset(); };
+    sh.appendChild(row);
+  });
+  // 變焦（裝置支援時）
+  const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+  if (caps.zoom){
+    const row = document.createElement('label'); row.className = 'row2';
+    row.innerHTML = `<span>變焦</span><input type="range" min="${caps.zoom.min}" max="${caps.zoom.max}" step="${caps.zoom.step||0.1}"><output>1.0x</output>`;
+    const inp = row.querySelector('input'), out = row.querySelector('output');
+    inp.value = (track.getSettings().zoom) || caps.zoom.min; out.textContent = (+inp.value).toFixed(1) + 'x';
+    inp.oninput = async () => { out.textContent = (+inp.value).toFixed(1) + 'x'; try { await track.applyConstraints({advanced:[{zoom:+inp.value}]}); } catch(e){} };
+    sh.appendChild(row);
+  }
+  const h3 = document.createElement('h3'); h3.textContent = '拍照選項'; sh.appendChild(h3);
+  sh.appendChild(toggle('拍完自動儲存', 'autosave'));
+  sh.appendChild(toggle('加上底片日期戳記', 'stamp'));
+  const bt = document.createElement('div'); bt.className = 'sheetbtns';
+  const rb = document.createElement('button'); rb.className = 'chip'; rb.textContent = '還原目前風格';
+  rb.onclick = () => applyPreset(S.preset === 'custom' ? 'colorplus' : S.preset);
+  const cb = document.createElement('button'); cb.className = 'chip'; cb.textContent = '完成';
+  cb.onclick = () => sh.classList.remove('open');
+  bt.appendChild(rb); bt.appendChild(cb); sh.appendChild(bt);
+  markPreset();
+}
+function toggle(label, key){
+  const d = document.createElement('label'); d.className = 'tg';
+  d.innerHTML = `<span>${label}</span><input type="checkbox">`;
+  const i = d.querySelector('input'); i.checked = !!S[key];
+  i.onchange = () => { S[key] = i.checked; persist(); };
+  return d;
+}
+function markPreset(){ document.querySelectorAll('.presets .chip').forEach(b => b.classList.toggle('sel', b.dataset.k === S.preset)); }
+function syncSheet(){
+  document.querySelectorAll('#sheet input[data-k]').forEach(inp => {
+    const c = CTRL.find(x => x.k === inp.dataset.k); inp.value = S.p[c.k]; inp.parentElement.querySelector('output').textContent = c.f(S.p[c.k]);
+  });
+  markPreset();
+}
+
+/* ============ 啟動 ============ */
+refreshChips(); buildSheet(); layoutView();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if (prev) startCamera();
+</script>
+</body>
+</html>
