@@ -54,6 +54,9 @@ button{cursor:pointer}
 .pth button{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;border:0;background:#c0392b;color:#fff;font-size:16px;line-height:1;padding:0}
 #imgDlg{width:min(680px,96vw);padding:10px}
 #bigImg{width:100%;display:block;border-radius:12px}
+.rbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rbtns .btn{padding:6px 10px;font-size:14px}
+#remDlg{border:2px solid var(--pri)}
 .b{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;margin-left:4px;font-weight:500}
 .b.red{background:var(--redbg);color:var(--red)}
 .b.yel{background:var(--yelbg);color:var(--yel)}
@@ -155,6 +158,11 @@ pre{white-space:pre-wrap;font-size:13px}
     <div><label>有效期限／保固期限</label><input id="f-exp" type="date"></div>
     <div><label>低於幾個提醒補貨（可空白）</label><input id="f-min" type="number" min="0" step="any" inputmode="decimal"></div>
   </div>
+  <div class="row2">
+    <div><label>🔔 提醒購買日期</label><input id="f-rem" type="date"></div>
+    <div><label>提醒時間（空白＝09:00）</label><input id="f-remt" type="time"></div>
+  </div>
+  <div class="small">到了這個日期和時間，畫面會跳出「該買了」的提醒。日期留空就不提醒。</div>
   <label>狀態</label>
   <select id="f-status"></select>
   <label>📷 照片（最多 5 張，可一次選多張，也可分次加入）</label>
@@ -185,6 +193,7 @@ pre{white-space:pre-wrap;font-size:13px}
   </div>
 </dialog>
 <dialog id="resDlg"><div id="resBody" style="padding:14px 16px 16px"></div></dialog>
+<dialog id="remDlg"><div id="remBody" style="padding:14px 16px 16px"></div></dialog>
 <dialog id="imgDlg"><img id="bigImg" alt=""><div class="acts"><button type="button" class="btn sec2" id="imgClose">關閉</button></div></dialog>
 <datalist id="dl-loc"></datalist>
 <datalist id="dl-store"></datalist>
@@ -217,6 +226,77 @@ const safeLink=u=>/^https?:\/\/\S+$/i.test(u||'')?u:'';
 const getPhotos=it=>{const a=Array.isArray(it.photos)?it.photos:(it.photo?[it.photo]:[]);return a.filter(s=>typeof s==='string'&&s.startsWith('data:image/')).slice(0,MAXP);};
 const usedOf=it=>{const u=Number(it.used);return isNaN(u)||u<0?0:u;};
 const boughtOf=it=>round2(Number(it.qty||0)+usedOf(it));
+
+/* ---------- 購買提醒 ---------- */
+const LS_NOTIFY='inv_notify_v1';
+const popped=new Set();
+const pad2=n=>String(n).padStart(2,'0');
+const dateStr=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const timeStr=d=>pad2(d.getHours())+':'+pad2(d.getMinutes());
+function normTime(s){const m=String(s||'').match(/^(\d{1,2}):(\d{2})/);if(!m)return'';const h=Number(m[1]),mi=Number(m[2]);return h<24&&mi<60?pad2(h)+':'+pad2(mi):'';}
+function remindAt(it){
+  if(!it.remind||it.remindDone)return 0;
+  const m=String(it.remind).match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!m)return 0;
+  const t=normTime(it.remindTime)||'09:00';
+  return new Date(+m[1],+m[2]-1,+m[3],+t.slice(0,2),+t.slice(3,5)).getTime();
+}
+const fmtRem=it=>{const m=String(it.remind||'').match(/^\d{4}-(\d{2})-(\d{2})$/);return m?`${m[1]}/${m[2]} ${normTime(it.remindTime)||'09:00'}`:'';};
+const remKey=it=>it.id+'|'+it.remind+'|'+(it.remindTime||'');
+const reminderItems=()=>state.items.filter(remindAt).sort((a,b)=>remindAt(a)-remindAt(b));
+const dueItems=()=>{const now=Date.now();return reminderItems().filter(it=>remindAt(it)<=now);};
+function remBadge(it){
+  const t=remindAt(it);if(!t)return'';
+  return t<=Date.now()?'<span class="b red">🔔 該買了</span>':`<span class="b yel">🔔 ${esc(fmtRem(it))}</span>`;
+}
+function renderRemDlg(){
+  const due=dueItems(),dlg=$('#remDlg');
+  if(!due.length){if(dlg.open)dlg.close();return;}
+  $('#remBody').innerHTML=`<h2 style="margin:0 0 2px;font-size:18px">🔔 該買東西了</h2><div class="small">共 ${due.length} 項到了提醒時間</div>`+
+    due.map(it=>`<div class="card" style="cursor:default;display:block;margin-top:8px">
+      <div class="nm">${esc(it.name)}</div>
+      <div class="meta">目前剩 ${esc(it.qty)}${esc(it.unit||'')} · 📍${esc(fullLoc(it)||'未填')}${it.store?' · 常買：'+esc(it.store):''}</div>
+      <div class="meta">提醒時間 ${esc(fmtRem(it))}${safeLink(it.link)?` · <a class="lnk" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">🔗 商品連結</a>`:''}</div>
+      <div class="rbtns">
+        <button class="btn" data-act="rem-buy" data-id="${it.id}">🛒 已購買</button>
+        <button class="btn sec2" data-act="rem-1h" data-id="${it.id}">⏰ 1 小時後</button>
+        <button class="btn sec2" data-act="rem-1d" data-id="${it.id}">📅 明天</button>
+        <button class="btn danger" data-act="rem-off" data-id="${it.id}">✕ 不再提醒</button>
+      </div></div>`).join('')+
+    `<div class="acts"><button type="button" class="btn sec2" id="remClose">先關閉</button></div>`;
+  if(!dlg.open)dlg.showModal();
+}
+function notifyDue(due){
+  try{
+    if(localStorage.getItem(LS_NOTIFY)!=='1'||typeof Notification==='undefined'||Notification.permission!=='granted'||!document.hidden)return;
+    const title='🔔 該買東西了',opt={body:due.slice(0,3).map(i=>i.name).join('、')+(due.length>3?` 等 ${due.length} 項`:''),icon:'icon-192.png',tag:'inv-remind'};
+    const direct=()=>{try{new Notification(title,opt);}catch(e){}};
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration().then(r=>r?r.showNotification(title,opt):direct()).catch(direct);
+    else direct();
+  }catch(e){}
+}
+let lastDue='';
+function remTick(){
+  // 有項目剛到提醒時間：重畫清單（黃色標記變紅、分頁數字更新），並跳出提醒
+  if(dueItems().map(remKey).join(',')!==lastDue)render();else checkReminders();
+}
+function checkReminders(){
+  if(document.querySelector('dialog[open]'))return;
+  const due=dueItems().filter(it=>!popped.has(remKey(it)));
+  if(!due.length)return;
+  due.forEach(it=>popped.add(remKey(it)));
+  renderRemDlg();notifyDue(due);
+}
+function doRestock(it,extra){
+  const v=prompt(`補了多少${it.unit||'個'}？`,'1');if(v==null)return false;
+  const n=Number(v);if(isNaN(n)||n<=0){toast('請輸入大於 0 的數字');return false;}
+  upsert({...it,...(extra||{}),qty:round2(Number(it.qty||0)+n),status:it.status==='未使用'?'未使用':'使用中',date:today()});
+  return true;
+}
+function snooze(it,ms,toTomorrow){
+  const base=new Date(Date.now()+ms);
+  if(toTomorrow){const d=new Date();d.setDate(d.getDate()+1);upsert({...it,remind:dateStr(d),remindTime:normTime(it.remindTime)||'09:00',remindDone:false});}
+  else upsert({...it,remind:dateStr(base),remindTime:timeStr(base),remindDone:false});
+}
 
 /* ---------- 分類（內建＋自訂） ---------- */
 function loadCats(){try{const a=JSON.parse(localStorage.getItem(LS_CATS)||'[]');return Array.isArray(a)?a.filter(c=>c&&c.name):[];}catch(e){return[];}}
@@ -311,7 +391,7 @@ function card(it){
   const pr=isNum(it.price)?'$'+fmt(it.price)+(isNum(it.uprice)&&boughtOf(it)!==1?`（單價 $${fmt(it.uprice)}）`:''):'';
   const l2=[it.date||'',pr,it.store?esc(it.store):'',safeLink(it.link)?`<a class="lnk" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">🔗 商品連結</a>`:''].filter(Boolean).join(' · ');
   return`<div class="card" data-id="${it.id}">${th}<div class="bd">
-    <div class="nm">${esc(it.name)}${badge(it)}${it.status!=='使用中'?`<span class="b yel">${esc(it.status)}</span>`:''}</div>
+    <div class="nm">${esc(it.name)}${badge(it)}${remBadge(it)}${it.status!=='使用中'?`<span class="b yel">${esc(it.status)}</span>`:''}</div>
     <div class="meta">${esc(it.cat)}${it.sub?' › '+esc(it.sub):''}${fullLoc(it)?' · 📍'+esc(fullLoc(it)):' · 📍未填'}</div>
     ${l2?`<div class="meta">${l2}</div>`:''}</div>
     <div class="qwrap"><div class="qt"><button data-act="dec" data-id="${it.id}">−</button><b>${esc(it.qty)}<span class="small">${esc(it.unit||'')}</span></b><button data-act="inc" data-id="${it.id}">＋</button></div><div class="used">已用 ${esc(round2(usedOf(it)))}${esc(it.unit||'')}</div></div></div>`;
@@ -340,7 +420,9 @@ function renderAlert(){
   const a=alertItems();
   const exp=a.filter(i=>daysLeft(i.expiry)<0),soon=a.filter(i=>daysLeft(i.expiry)>=0);
   const blk=(t,l)=>l.length?`<div class="panel"><h3>${t}（${l.length}）</h3>${l.map(card).join('')}</div>`:'';
-  $('#v-alert').innerHTML=a.length?blk('🔴 已過期',exp)+blk(`🟡 ${warnDays()} 天內到期`,soon):'<div class="empty">目前沒有快到期或已過期的東西 🎉<br><span class="small">（提醒天數可在「設定」調整）</span></div>';
+  const rem=reminderItems();
+  const remBlk=rem.length?`<div class="panel"><h3>🔔 購買提醒（${rem.length}）</h3>${rem.map(card).join('')}</div>`:'';
+  $('#v-alert').innerHTML=(a.length||rem.length)?remBlk+blk('🔴 已過期',exp)+blk(`🟡 ${warnDays()} 天內到期`,soon):'<div class="empty">目前沒有提醒 🎉<br><span class="small">（到期提醒天數可在「設定」調整；購買提醒在物品表單裡設定）</span></div>';
 }
 function renderShop(){
   const a=shopItems();
@@ -398,10 +480,12 @@ function renderSettings(){
   }
   $('#v-set').innerHTML=`<div class="panel"><h3>☁️ 雲端同步</h3>${sync}</div>
   <div class="panel"><h3>🏷️ 分類管理</h3>${catPanel()}</div>
-  <div class="panel"><h3>提醒</h3><label>幾天內到期要提醒</label><input id="warn" type="number" min="0" value="${warnDays()}"></div>
+  <div class="panel"><h3>提醒</h3><label>幾天內到期要提醒</label><input id="warn" type="number" min="0" value="${warnDays()}">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--fg)"><input type="checkbox" id="notifyOn" style="width:auto" ${localStorage.getItem(LS_NOTIFY)==='1'?'checked':''}> 到購買提醒時間，App 在背景時也發送系統通知</label>
+    <div class="small" style="margin-top:6px">「該買了」的提醒視窗，要在 App 開著（可以放背景）時才會在時間到時跳出。App 完全關閉時，下次打開會立刻跳出。</div></div>
   <div class="panel"><h3>資料備份</h3><div class="acts" style="justify-content:flex-start">
     <button class="btn sec2" id="expCsv">匯出 CSV（Excel 可開）</button><button class="btn sec2" id="expJson">匯出完整備份 JSON</button><button class="btn sec2" id="impBtn">匯入 CSV／JSON</button></div>
-    <div class="small" style="margin-top:8px">CSV 欄位：名稱、分類、子類、購買日期、金額、數量（現有）、已用數量、單價、單位、店家、地點（家／公司）、存放位置、到期日、狀態、低庫存提醒、商品連結、備註。舊版匯出的 CSV 也能匯入。匯入會「新增」資料，不會覆蓋現有的。</div></div>
+    <div class="small" style="margin-top:8px">CSV 欄位：名稱、分類、子類、購買日期、金額、數量（現有）、已用數量、單價、單位、店家、地點（家／公司）、存放位置、到期日、狀態、低庫存提醒、提醒購買日期、提醒購買時間、條碼、商品連結、備註。舊版匯出的 CSV 也能匯入。匯入會「新增」資料，不會覆蓋現有的。</div></div>
   <div class="panel small">共 ${state.items.length} 筆物品（${state.user?'雲端':'本機'}）</div>`;
 }
 function renderChip(){
@@ -410,8 +494,11 @@ function renderChip(){
 function render(){
   rebuildCats();renderChips();renderLists();renderList();renderAlert();renderShop();renderChip();
   if(state.tab==='stat')renderStat();
-  const na=alertItems().length,ns=shopItems().length;
+  const na=new Set([...alertItems().map(i=>i.id),...dueItems().map(i=>i.id)]).size,ns=shopItems().length;
   $('#nAlert').hidden=!na;$('#nAlert').textContent=na;$('#nShop').hidden=!ns;$('#nShop').textContent=ns;
+  lastDue=dueItems().map(remKey).join(',');
+  if($('#remDlg').open)renderRemDlg();
+  checkReminders();
 }
 function setTab(t){
   state.tab=t;
@@ -448,6 +535,8 @@ function openForm(id){
   fillLocList();
   $('#f-exp').value=it?it.expiry||'':'';
   $('#f-min').value=it&&isNum(it.min)?it.min:'';
+  $('#f-rem').value=it?it.remind||'':'';
+  $('#f-remt').value=it?normTime(it.remindTime):'';
   $('#f-status').value=it?it.status:'使用中';
   $('#f-note').value=it?it.note||'':'';
   $('#f-photo').value='';
@@ -505,6 +594,9 @@ function saveForm(e){
   const id=$('#frm').dataset.id;
   const old=id?byId(id):null;
   const qty=$('#f-qty').value;
+  const rem=$('#f-rem').value,remt=$('#f-remt').value;
+  const sameRem=!!old&&old.remind===rem&&normTime(old.remindTime)===remt;
+  const remDone=rem?(sameRem?!!old.remindDone:false):false;
   const it={
     id:id||uid(),name,cat:$('#f-cat').value,sub:$('#f-sub').value.trim(),
     date:$('#f-date').value,price:$('#f-price').value===''?'':Number($('#f-price').value),
@@ -512,14 +604,15 @@ function saveForm(e){
     place:$('#f-place').value,loc:$('#f-loc').value.trim(),expiry:$('#f-exp').value,status:$('#f-status').value,
     uprice:$('#f-uprice').value===''?'':Number($('#f-uprice').value),link:normLink($('#f-link').value),barcode:normBarcode($('#f-barcode').value),
     min:$('#f-min').value===''?'':Number($('#f-min').value),note:$('#f-note').value.trim(),
+    remind:rem,remindTime:remt,remindDone:remDone,
     photos:state.photos.slice(0,MAXP),photo:state.photos[0]||'',created:old?old.created||Date.now():Date.now()
   };
   upsert(it);$('#dlg').close();toast('已儲存');
 }
 
 /* ---------- CSV / JSON ---------- */
-const CSVH=['名稱','分類','子類','購買日期','金額','數量','已用數量','單價','單位','店家','地點','存放位置','到期日','狀態','低庫存提醒','條碼','商品連結','備註'];
-const CSVK=['name','cat','sub','date','price','qty','used','uprice','unit','store','place','loc','expiry','status','min','barcode','link','note'];
+const CSVH=['名稱','分類','子類','購買日期','金額','數量','已用數量','單價','單位','店家','地點','存放位置','到期日','狀態','低庫存提醒','提醒購買日期','提醒購買時間','條碼','商品連結','備註'];
+const CSVK=['name','cat','sub','date','price','qty','used','uprice','unit','store','place','loc','expiry','status','min','remind','remindTime','barcode','link','note'];
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 function toCSV(){
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
@@ -542,7 +635,7 @@ function cleanItem(o){
   const photos=getPhotos(o);
   return{id:uid(),name:String(o.name||'').trim(),cat,sub:String(o.sub||'').trim(),date:normDate(o.date),
     price:isNum(o.price)?Number(o.price):'',qty:isNum(o.qty)?Number(o.qty):1,used:isNum(o.used)&&Number(o.used)>0?Number(o.used):0,unit:String(o.unit||'').trim(),
-    uprice:isNum(o.uprice)?Number(o.uprice):'',link:normLink(o.link),barcode:normBarcode(o.barcode),place:['家','公司'].includes(o.place)?o.place:'',
+    uprice:isNum(o.uprice)?Number(o.uprice):'',link:normLink(o.link),barcode:normBarcode(o.barcode),remind:normDate(o.remind),remindTime:normTime(o.remindTime),remindDone:o.remindDone===true,place:['家','公司'].includes(o.place)?o.place:'',
     store:String(o.store||'').trim(),loc:String(o.loc||'').trim(),expiry:normDate(o.expiry),
     status:STATUS.includes(o.status)?o.status:'使用中',min:isNum(o.min)?Number(o.min):'',
     note:String(o.note||'').trim(),photos,photo:photos[0]||'',created:Date.now()};
@@ -751,9 +844,15 @@ document.addEventListener('click',e=>{
       if(a==='inc'&&it.status==='用完')c.status='使用中';
       upsert(c);
     }else if(a==='restock'){
-      const v=prompt(`補了多少${it.unit||'個'}？`,'1');if(v==null)return;
-      const n=Number(v);if(isNaN(n)||n<=0){toast('請輸入大於 0 的數字');return;}
-      upsert({...it,qty:Number(it.qty||0)+n,status:it.status==='未使用'?'未使用':'使用中',date:today()});
+      doRestock(it);
+    }else if(a==='rem-buy'){
+      doRestock(it,{remindDone:true});
+    }else if(a==='rem-1h'){
+      snooze(it,3600000,false);toast('1 小時後再提醒');
+    }else if(a==='rem-1d'){
+      snooze(it,0,true);toast('明天再提醒');
+    }else if(a==='rem-off'){
+      upsert({...it,remindDone:true});toast('已取消這項提醒');
     }else if(a==='bc-inc'){
       const n=Number(it.qty||0)+1;upsert({...it,qty:n,status:it.status==='未使用'?'未使用':'使用中'});
       $('#resDlg').close();toast(`已 +1，現有 ${n}${it.unit||''}`);
@@ -775,6 +874,7 @@ document.addEventListener('click',e=>{
     case'upLocal':uploadLocal();break;
     case'addCat':{const n=addCategory($('#newCat').value);if(n)renderSettings();break;}
     case'imgClose':$('#imgDlg').close();break;
+    case'remClose':$('#remDlg').close();break;
     case'expCsv':download('物品清單_'+today()+'.csv',toCSV(),'text/csv;charset=utf-8');break;
     case'expJson':download('物品備份_'+today()+'.json',JSON.stringify(state.items,null,1),'application/json');break;
     case'impBtn':$('#impFile').click();break;
@@ -784,6 +884,15 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   if(e.target.id==='warn'){localStorage.setItem(LS_WARN,Math.max(0,parseInt(e.target.value,10)||0));render();}
+  if(e.target.id==='notifyOn'){
+    const cb=e.target;
+    if(!cb.checked){localStorage.setItem(LS_NOTIFY,'0');return;}
+    if(typeof Notification==='undefined'){cb.checked=false;toast('這個瀏覽器不支援系統通知');return;}
+    Promise.resolve(Notification.requestPermission()).then(p=>{
+      if(p==='granted'){localStorage.setItem(LS_NOTIFY,'1');toast('已開啟系統通知');}
+      else{cb.checked=false;localStorage.setItem(LS_NOTIFY,'0');toast('通知被封鎖，請到瀏覽器的網站設定允許通知');}
+    });
+  }
   if(e.target.id==='statM'){renderStat.m=e.target.value||undefined;renderStat();}
 });
 $('#fab').onclick=()=>openForm(null);
@@ -828,6 +937,9 @@ $('#statusF').innerHTML=['在庫','全部',...STATUS].map(s=>`<option value="${s
 state.items=loadLocal();
 render();fillCatSelect();setTab('list');
 initCloud();
+setInterval(remTick,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)remTick();});
+document.addEventListener('close',()=>setTimeout(remTick,50),true);
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){navigator.serviceWorker.register('sw.js').catch(()=>{});}
 </script>
 </body>
