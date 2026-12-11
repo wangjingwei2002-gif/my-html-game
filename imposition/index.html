@@ -454,16 +454,56 @@ $('add').addEventListener('click', () => {
 });
 ['s-bite', 's-trim', 's-bleed', 's-ream'].forEach(id => $(id).addEventListener('input', schedule));
 
-function layoutSVG(W, H, placements, list) {
-  const pad = 2;
-  let s = `<svg class="layout" viewBox="${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}" role="img" aria-label="拼版示意圖">`;
-  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="var(--surface)" stroke="var(--muted)" stroke-width="0.25" stroke-dasharray="1.2 0.8"/>`;
-  placements.forEach(p => {
+function layoutSVG(W, H, placements, list, c) {
+  // 橫式預覽：整張紙順時針轉 90 度，長邊在左右，咬口在下方（長邊）
+  let pl = placements.map(p => ({ ...p, x: H - (p.y + p.h), y: p.x, w: p.h, h: p.w }));
+  const pw = H, ph = W;
+  const bite = c.bite, trim = c.trim;
+  // 尺寸大的印件放下方（靠咬口），尺寸小的放上方：必要時把整組上下翻轉
+  {
+    let y0 = Infinity, y1 = 0; const cs = {};
+    pl.forEach(p => { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y + p.h); const o = cs[p.item] || (cs[p.item] = { s: 0, n: 0 }); o.s += p.y + p.h / 2; o.n++; });
+    const ids = Object.keys(cs).map(Number), area = i => list[i].w * list[i].h;
+    let score = 0;
+    ids.forEach(a => ids.forEach(b => { if (area(a) > area(b) + 1e-9) score += Math.sign(cs[a].s / cs[a].n - cs[b].s / cs[b].n); }));
+    if (score < 0) pl = pl.map(p => ({ ...p, y: y0 + y1 - (p.y + p.h) }));
+  }
+  // 每一種印件整塊往下靠（靠咬口），直到碰到別的印件或咬口邊
+  {
+    const g = {};
+    pl.forEach(p => {
+      const o = g[p.item] || (g[p.item] = { x0: Infinity, y0: Infinity, x1: 0, y1: 0, a: 0, dy: 0 });
+      o.x0 = Math.min(o.x0, p.x); o.y0 = Math.min(o.y0, p.y); o.x1 = Math.max(o.x1, p.x + p.w); o.y1 = Math.max(o.y1, p.y + p.h); o.a += p.w * p.h;
+    });
+    const bl = Object.values(g);
+    bl.forEach(o => { o.full = Math.abs(o.a - (o.x1 - o.x0) * (o.y1 - o.y0)) < 1e-4; });
+    bl.sort((a, b) => b.y1 - a.y1);
+    bl.forEach(o => {
+      if (!o.full) return;
+      let d = ph - o.y1;
+      bl.forEach(q => { if (q !== o && q.x0 < o.x1 - 1e-6 && q.x1 > o.x0 + 1e-6 && q.y0 >= o.y1 - 1e-6) d = Math.min(d, q.y0 - o.y1); });
+      if (d > 1e-6) { o.y0 += d; o.y1 += d; o.dy = d; }
+    });
+    pl = pl.map(p => ({ ...p, y: p.y + g[p.item].dy }));
+  }
+  // 左右置中，上下靠咬口（下方）
+  let minX = Infinity, minY = Infinity, maxX = 0, maxY = 0;
+  pl.forEach(p => { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x + p.w); maxY = Math.max(maxY, p.y + p.h); });
+  const dx = pl.length ? (pw - (maxX - minX)) / 2 - minX : 0, dy = pl.length ? ph - maxY : 0;
+  const fw = pw + 2 * trim, fh = ph + trim + bite;
+  const padX = 2, padTop = 2, padBot = 5;
+  let s = `<svg class="layout" viewBox="${-padX} ${-padTop} ${r2(fw + 2 * padX)} ${r2(fh + padTop + padBot)}" role="img" aria-label="拼版示意圖，咬口在下方">`;
+  s += `<rect x="0" y="0" width="${r2(fw)}" height="${r2(fh)}" fill="var(--surface)" stroke="var(--muted)" stroke-width="0.25"/>`;
+  if (bite > 0) s += `<rect x="0" y="${r2(fh - bite)}" width="${r2(fw)}" height="${r2(bite)}" fill="var(--line)"/>`;
+  s += `<text x="${r2(fw / 2)}" y="${r2(fh + 3.4)}" font-size="2.4" text-anchor="middle" fill="var(--muted)" font-family="var(--font-body)">咬口 ${fmt(bite)} cm　　其它三面修邊 ${fmt(trim)} cm</text>`;
+  s += `<rect x="${r2(trim)}" y="${r2(trim)}" width="${r2(pw)}" height="${r2(ph)}" fill="none" stroke="var(--muted)" stroke-width="0.25" stroke-dasharray="1.2 0.8"/>`;
+  pl.forEach(p => {
+    const x = p.x + trim + dx, y = p.y + trim + dy;
     const col = COLORS[list[p.item].color % COLORS.length];
-    s += `<rect x="${r2(p.x)}" y="${r2(p.y)}" width="${r2(p.w)}" height="${r2(p.h)}" fill="${col}" fill-opacity="0.85" stroke="var(--bg)" stroke-width="0.3"/>`;
+    s += `<rect x="${r2(x)}" y="${r2(y)}" width="${r2(p.w)}" height="${r2(p.h)}" fill="${col}" fill-opacity="0.85" stroke="var(--bg)" stroke-width="0.3"/>`;
     const name = list[p.item].name; const len = Math.max(1, [...name].length);
     const fs = Math.min(p.w / (len + 0.6), p.h / 1.8, 5);
-    if (fs >= 1.8) s += `<text x="${r2(p.x + p.w / 2)}" y="${r2(p.y + p.h / 2)}" font-size="${r2(fs)}" text-anchor="middle" dominant-baseline="central" fill="var(--on-piece)" font-family="var(--font-body)">${esc(name)}</text>`;
+    if (fs >= 1.8) s += `<text x="${r2(x + p.w / 2)}" y="${r2(y + p.h / 2)}" font-size="${r2(fs)}" text-anchor="middle" dominant-baseline="central" fill="var(--on-piece)" font-family="var(--font-body)">${esc(name)}</text>`;
   });
   s += `</svg>`;
   return s;
@@ -519,7 +559,7 @@ function card(p, g, res, list, c) {
     <div class="table-wrap"><table><thead><tr><th>印刷品</th><th>實際尺寸 cm</th><th>需求</th><th>模數</th><th>可印出</th><th>多出</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="sub">版面利用率 ${Math.round(res.util * 1000) / 10}%</div>
     ${res.loose ? '<div class="note">這張紙無法讓每種印刷品各併成一整塊，下圖為混排。</div>' : ''}
-    ${layoutSVG(g.pw, g.ph, res.placements, list)}
+    ${layoutSVG(g.pw, g.ph, res.placements, list, c)}
   </article>`;
 }
 
