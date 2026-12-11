@@ -340,8 +340,10 @@ function saveLocal(){try{localStorage.setItem(LS_ITEMS,JSON.stringify(state.item
 
 /* ---------- 資料存取（本機或雲端） ---------- */
 function col(){return fb.db.collection('users').doc(state.user.uid).collection('items');}
+// 提醒時間以 UTC 時間字串另存一份，雲端推播程式用它判斷「到時間了沒」（沒有提醒則為空字串）
+function stampRemind(it){const t=remindAt(it);it.remindDue=t?new Date(t).toISOString():'';return it;}
 function upsert(it){
-  it.updated=Date.now();
+  it.updated=Date.now();stampRemind(it);
   if(state.user){col().doc(it.id).set(it).catch(e=>toast('儲存失敗：'+e.message));}
   else{const i=state.items.findIndex(x=>x.id===it.id);if(i>=0)state.items[i]=it;else state.items.push(it);saveLocal();render();}
 }
@@ -480,6 +482,7 @@ function renderSettings(){
   }
   $('#v-set').innerHTML=`<div class="panel"><h3>☁️ 雲端同步</h3>${sync}</div>
   <div class="panel"><h3>🏷️ 分類管理</h3>${catPanel()}</div>
+  <div class="panel"><h3>📲 雲端推播（App 關閉也會通知）</h3>${pushPanel()}</div>
   <div class="panel"><h3>提醒</h3><label>幾天內到期要提醒</label><input id="warn" type="number" min="0" value="${warnDays()}">
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--fg)"><input type="checkbox" id="notifyOn" style="width:auto" ${localStorage.getItem(LS_NOTIFY)==='1'?'checked':''}> 到購買提醒時間，App 在背景時也發送系統通知</label>
     <div class="small" style="margin-top:6px">「該買了」的提醒視窗，要在 App 開著（可以放背景）時才會在時間到時跳出。App 完全關閉時，下次打開會立刻跳出。</div></div>
@@ -655,7 +658,7 @@ async function importFile(f){
 }
 async function batchSet(list){
   for(let i=0;i<list.length;i+=400){
-    const b=fb.db.batch();list.slice(i,i+400).forEach(it=>{it.updated=Date.now();b.set(col().doc(it.id),it);});
+    const b=fb.db.batch();list.slice(i,i+400).forEach(it=>{it.updated=Date.now();stampRemind(it);b.set(col().doc(it.id),it);});
     await b.commit();
   }
 }
@@ -777,7 +780,7 @@ function onAuth(user){
   state.user=user;if(fb.unsub){fb.unsub();fb.unsub=null;}if(fb.unsubP){fb.unsubP();fb.unsubP=null;}
   if(user){
     state.items=[];render();
-    fb.unsub=col().onSnapshot(snap=>{state.items=snap.docs.map(d=>d.data());render();maybeMigrate(user.uid);},err=>toast('同步錯誤：'+err.message));
+    fb.unsub=col().onSnapshot(snap=>{state.items=snap.docs.map(d=>d.data());render();maybeMigrate(user.uid);stampMissing();},err=>toast('同步錯誤：'+err.message));
     fb.unsubP=prefsDoc().onSnapshot(snap=>{
       if(snap.exists){
         const a=snap.data().cats;
@@ -811,6 +814,78 @@ async function doAuth(kind){
     if(kind==='signup')await fb.auth.createUserWithEmailAndPassword(em,pw);else await fb.auth.signInWithEmailAndPassword(em,pw);
     toast('登入成功');
   }catch(e){toast(AUTHERR[e.code]||e.message);}
+}
+
+/* ---------- 雲端推播（App 關閉也能收到提醒） ---------- */
+const LS_PUSH='inv_push_dev_v1';
+const b64uToU8=s=>{s=String(s).replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0));};
+const u8ToB64u=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const pushBase=()=>fb.db.collection('users').doc(state.user.uid);
+const pushKeyDoc=()=>pushBase().collection('settings').doc('push');
+const devDoc=id=>pushBase().collection('devices').doc(id);
+// 舊的提醒資料（本功能之前存的）補上 remindDue；只補「沒有這個欄位」的，避免不同時區的裝置互相改來改去
+function stampMissing(){
+  if(!state.user||!fb.db)return;
+  const need=state.items.filter(i=>remindAt(i)>0&&i.remindDue===undefined).slice(0,400);
+  if(!need.length)return;
+  const b=fb.db.batch();need.forEach(i=>b.update(col().doc(i.id),{remindDue:new Date(remindAt(i)).toISOString()}));
+  b.commit().catch(()=>{});
+}
+const pushSupported=()=>('serviceWorker' in navigator)&&('PushManager' in window)&&typeof Notification!=='undefined'&&window.isSecureContext&&/^https:$/.test(location.protocol);
+const pushOnHere=()=>!!localStorage.getItem(LS_PUSH)&&typeof Notification!=='undefined'&&Notification.permission==='granted';
+// 推播金鑰（VAPID）只建立一次，存在你自己的雲端資料裡，所有裝置共用
+async function ensureVapid(){
+  const ref=pushKeyDoc();
+  const s0=await ref.get();
+  if(s0.exists&&s0.data().publicKey&&s0.data().privateKey)return s0.data().publicKey;
+  const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const rec={publicKey:u8ToB64u(new Uint8Array(await crypto.subtle.exportKey('raw',kp.publicKey))),privateKey:(await crypto.subtle.exportKey('jwk',kp.privateKey)).d,created:Date.now()};
+  return fb.db.runTransaction(async tx=>{const s=await tx.get(ref);if(s.exists&&s.data().privateKey&&s.data().publicKey)return s.data().publicKey;tx.set(ref,rec);return rec.publicKey;});
+}
+async function sha1hex(s){const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,40);}
+function deviceLabel(){const u=navigator.userAgent;return/iPhone|iPad/.test(u)?'iPhone/iPad':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':'其他裝置';}
+async function enablePush(){
+  if(!state.user||!fb.db){toast('請先登入雲端同步');return;}
+  if(!pushSupported()){toast('這個瀏覽器或網址不支援推播（iPhone 需先「加入主畫面」，再從主畫面開啟）');return;}
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){toast('沒有允許通知，請到瀏覽器的網站設定開啟通知');return;}
+    const reg=await navigator.serviceWorker.ready;
+    const pub=await ensureVapid(),key=b64uToU8(pub);
+    let sub=await reg.pushManager.getSubscription();
+    if(sub){
+      const cur=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
+      if(!cur||u8ToB64u(cur)!==pub){await sub.unsubscribe();sub=null;}
+    }
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    const j=sub.toJSON(),id=await sha1hex(j.endpoint);
+    await devDoc(id).set({endpoint:j.endpoint,keys:j.keys,label:deviceLabel(),updated:Date.now()});
+    localStorage.setItem(LS_PUSH,id);toast('已開啟推播');renderSettings();
+  }catch(e){toast('開啟推播失敗：'+(e&&e.message||e));}
+}
+async function disablePush(){
+  try{
+    const id=localStorage.getItem(LS_PUSH);
+    const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
+    if(sub)await sub.unsubscribe();
+    if(id&&state.user&&fb.db)await devDoc(id).delete();
+  }catch(e){}
+  localStorage.removeItem(LS_PUSH);toast('已關閉這台裝置的推播');renderSettings();
+}
+async function testLocalNotify(){
+  try{
+    if(typeof Notification==='undefined'||Notification.permission!=='granted'){const p=await Notification.requestPermission();if(p!=='granted'){toast('沒有允許通知');return;}}
+    const reg=await navigator.serviceWorker.ready;
+    await reg.showNotification('🔔 測試通知',{body:'看到這則，代表這台裝置可以顯示通知',icon:'icon-192.png',tag:'inv-test'});
+  }catch(e){toast('無法顯示通知：'+(e&&e.message||e));}
+}
+function pushPanel(){
+  if(!getCfg())return'<div class="small">需要先在上方設定並登入「雲端同步」，才能使用推播。</div>';
+  if(!state.user)return'<div class="small">請先登入雲端同步，才能使用推播。</div>';
+  const on=pushOnHere();
+  return`<div>${on?'✅ 這台裝置已開啟推播':'這台裝置還沒開啟推播'}</div>
+  <div class="acts" style="justify-content:flex-start">${on?'<button class="btn danger" id="pushOff">關閉這台的推播</button>':'<button class="btn" id="pushOn">開啟這台的推播</button>'}<button class="btn sec2" id="pushTest">測試這台能不能顯示通知</button></div>
+  <div class="small" style="margin-top:6px">需要先完成一次 GitHub 設定（見說明文件「雲端推播」）。設定好後，到了提醒時間，App 完全關閉也會收到通知，通常會在 5～15 分鐘內送達，不是準時到秒。iPhone 要先「加入主畫面」並從主畫面開啟。每支手機、電腦各自開啟一次。</div>`;
 }
 
 /* ---------- 事件 ---------- */
@@ -875,6 +950,9 @@ document.addEventListener('click',e=>{
     case'addCat':{const n=addCategory($('#newCat').value);if(n)renderSettings();break;}
     case'imgClose':$('#imgDlg').close();break;
     case'remClose':$('#remDlg').close();break;
+    case'pushOn':enablePush();break;
+    case'pushOff':disablePush();break;
+    case'pushTest':testLocalNotify();break;
     case'expCsv':download('物品清單_'+today()+'.csv',toCSV(),'text/csv;charset=utf-8');break;
     case'expJson':download('物品備份_'+today()+'.json',JSON.stringify(state.items,null,1),'application/json');break;
     case'impBtn':$('#impFile').click();break;

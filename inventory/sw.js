@@ -14,6 +14,20 @@ self.addEventListener('activate', e => {
   );
 });
 
+// 收到雲端推播（App 關閉時也會觸發）：顯示通知
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || '🔔 該買東西了', {
+    body: d.body || '',
+    icon: 'icon-192.png',
+    badge: 'icon-192.png',
+    tag: d.tag || 'inv-remind',
+    renotify: true,
+    data: { url: d.url || './' }
+  }));
+});
+
 // 點系統通知：回到已開啟的畫面，沒有就開新視窗
 self.addEventListener('notificationclick', e => {
   e.notification.close();

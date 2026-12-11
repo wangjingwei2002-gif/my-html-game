@@ -1,0 +1,44 @@
+name: 家用物品管家推播
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'   # 每 5 分鐘檢查一次（GitHub 的排程可能延遲幾分鐘）
+  workflow_dispatch:
+    inputs:
+      test:
+        description: '只發送一則測試推播（不看提醒時間）'
+        type: boolean
+        default: false
+
+concurrency:
+  group: inventory-push
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 快取 npm 套件
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: inventory-push-npm-${{ hashFiles('.github/inventory-push/package.json') }}
+
+      - name: 安裝套件
+        run: npm install --prefix .github/inventory-push --no-audit --no-fund --prefer-offline
+
+      - name: 檢查提醒並發送推播
+        run: node .github/inventory-push/send.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TEST_PUSH: ${{ github.event.inputs.test }}
