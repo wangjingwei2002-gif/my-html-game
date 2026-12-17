@@ -141,7 +141,7 @@ td.pg{font-family:var(--mono)}
     <div class="controls">
       <div class="field" style="grid-column:1/-1">
         <label for="jobname">印件名稱（選填）</label>
-        <input id="jobname" type="text" maxlength="60" placeholder="例如：2027 春季型錄" autocomplete="off">
+        <input id="jobname" type="text" maxlength="60" autocomplete="off">
       </div>
       <div class="field">
         <label for="pages">書籍總頁數</label>
@@ -185,7 +185,7 @@ td.pg{font-family:var(--mono)}
   <section class="panel" id="tablepanel">
     <div class="summary" style="margin-bottom:8px">
       <h2 id="striptitle">左右頁對照</h2>
-      <button type="button" class="ghost" id="copy">複製到 Excel</button>
+      <span class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" id="exword">匯出 Word</button><button type="button" class="ghost" id="exxls">匯出 Excel</button><button type="button" class="ghost" id="copy">複製到 Excel</button></span>
     </div>
     <p class="note" id="stripnote"></p>
     <div class="strips" id="strips"></div>
@@ -499,6 +499,37 @@ function restore(){
   }catch(e){}
 }
 
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function exportHTML(kind){
+  var L=lastText.split('\n'),head=[],tabs='',i,j;
+  for(i=0;i<L.length;i++){
+    var c=L[i].split('\t');
+    if(/^第\d+台$/.test(c[0])){
+      var f=(L[i+1]||'').split('\t'),t='<p style="margin:14pt 0 4pt"><b>'+esc(c[0])+'</b></p><table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;text-align:center;font-size:12pt"><tr>';
+      for(j=1;j<c.length;j++)t+=c[j]===''?'<td style="border:none;width:14pt">&nbsp;</td>':'<td style="min-width:32pt;'+(f[j]==='正'?'background:#d9d9d9':'')+(c[j]==='空白'?';border-style:dashed;color:#555':'')+'">'+esc(c[j])+'</td>';
+      t+='</tr><tr>';
+      for(j=1;j<c.length;j++)t+=c[j]===''?'<td style="border:none">&nbsp;</td>':'<td style="font-size:9pt;color:#444;'+(f[j]==='正'?'background:#d9d9d9':'')+'">'+esc(f[j])+'</td>';
+      tabs+=t+'</tr></table>';i++;
+    }else if(c[0]!==''){head.push(c.join('：'))}
+  }
+  var nm=($('jobname').value||'').trim();
+  var note=document.getElementById('stripnote').textContent;
+  var ns=kind==='xls'?' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"':' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"';
+  return '<html'+ns+'><head><meta charset="utf-8"><title>落版左右頁對照</title><style>@page{size:A4 landscape;margin:1.5cm}body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;font-size:11pt}td{mso-number-format:"\\@"}</style></head><body>'+
+    '<h2>'+esc(nm||'落版左右頁對照')+'</h2><p>'+head.map(esc).join('　｜　')+'</p><p>'+esc(note)+'（灰色＝正面、白色＝反面）</p>'+tabs+'</body></html>';
+}
+function saveDoc(kind){
+  var ext=kind==='xls'?'xls':'doc',mime=kind==='xls'?'application/vnd.ms-excel':'application/msword';
+  var nm=($('jobname').value||'').trim().replace(/[^\w\u4e00-\u9fff \-]/g,'')||'落版左右頁對照';
+  try{
+    var b=new Blob(['\ufeff'+exportHTML(kind)],{type:mime+';charset=utf-8'}),a=document.createElement('a');
+    a.href=URL.createObjectURL(b);a.download=nm+(nm==='落版左右頁對照'?'':'_落版左右頁對照')+'.'+ext;document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
+    $('copystate').textContent='已匯出 '+a.download+'（在下載資料夾，用 '+(kind==='xls'?'Excel':'Word')+' 開啟）。';
+  }catch(e){$('copystate').textContent='這個環境無法下載檔案，請改用「複製到 Excel」。'}
+}
+$('exword').addEventListener('click',function(){saveDoc('doc')});
+$('exxls').addEventListener('click',function(){saveDoc('xls')});
 $('copy').addEventListener('click',function(){
   var done=function(){$('copystate').textContent='已複製。到 Excel 儲存格貼上即可，會自動分欄。'};
   var fail=function(){$('copystate').textContent='瀏覽器不允許自動複製，請直接選取表格文字。'};
