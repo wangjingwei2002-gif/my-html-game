@@ -9,7 +9,8 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k))))
+      // 只清自己（inv- 開頭）的舊版快取；同網站其他程式的快取不要動
+      .then(ks => Promise.all(ks.filter(k => k.startsWith('inv-') && k !== C).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
